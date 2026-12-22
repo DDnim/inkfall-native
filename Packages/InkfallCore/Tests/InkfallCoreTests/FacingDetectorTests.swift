@@ -118,6 +118,20 @@ final class FacingDetectorTests: XCTestCase {
         }
     }
 
+    /// 2026-12-22 真机：5° 那一档，头歪出去又回到 10° 左右，一秒后话只发了半句。
+    func testComingBackDoesNotNeedTheExactCentre() {
+        d.config.setAngle(5)
+        d.config.leaveDelay = 1
+        calibratedAway()
+        hold(0, for: 1)
+        hold(-17, for: 0.6)
+        XCTAssertTrue(d.isFacing)
+        hold(-10, for: 5)
+        XCTAssertEqual(d.state, .facing)
+        hold(-17, for: 1.2)
+        XCTAssertEqual(d.state, .away)
+    }
+
     func testTheLowestStepIsStricterBothWays() {
         d.config.setAngle(5)
         d.config.leaveDelay = 0.5

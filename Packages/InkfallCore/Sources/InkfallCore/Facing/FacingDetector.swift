@@ -137,7 +137,9 @@ public struct FacingDetector: Sendable {
                 center = (c.yaw + dYaw * dt / 120, c.pitch + dPitch * dt / 120)
             }
         case .leaving(let since):
-            if inside {
+            // 回到「转开」那道线以内就算回来了，不必转回正中 ——
+            // 最严那一档要求回到 5° 以内，人说着话头歪在 10° 就被当成离开，话只发出去半句。
+            if !outside {
                 state = .facing
             } else if s.time - since >= config.leaveDelay {
                 state = .away

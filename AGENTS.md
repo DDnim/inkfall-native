@@ -93,6 +93,11 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
   `.overlayHoldReleased` 只在 `holdOwnsRecorder` 为真时才停录。
   `HotkeyMatcherTests.testToggleChordIsPrecededByHoldPress` 钉住这个顺序。
 
+## 设置窗里的 ⌘V
+
+- 只有菜单栏图标的 App 没有主菜单，⌘V / ⌘C / ⌘A 就到不了输入框。靠 `installEditMenu()` 补一个看不见的
+  「编辑」菜单，别删。验证：`--key-paste-test`（事件只发给自己，剪贴板会还原）。
+
 ## 面向说话（第三个手势，2026-12-22）
 
 - 分三层：`FacingDetector`（朝没朝着 Mac）、`FacingGesture`（起录 / 收尾 / 作废）、`AutoSend`（按不按回车）

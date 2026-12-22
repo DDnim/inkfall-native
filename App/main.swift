@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppDelegate.shared = self
 
         installStatusItem()
+        installEditMenu()
 
         // 预热这份配置真会用到的 API key（后台线程读钥匙串）。
         // 绝不在「用户刚说完话、正等着文字落下来」的路径上现 fork 一个
@@ -135,6 +136,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     exit(head.state == .facing ? 0 : 1)
                 }
             }
+            return
+        }
+
+        // ⌘V 能不能把 key 粘进设置页：事件只发给自己这个进程，不碰别的 App。
+        if arguments.contains("--key-paste-test") {
+            runKeyPasteTest()
             return
         }
 
@@ -257,6 +264,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     // MARK: - 菜单栏
+
+    /// 看不见、但少不得的「编辑」菜单。
+    ///
+    /// ⌘V / ⌘C / ⌘X / ⌘A 不是输入框自己认的，是主菜单里的快捷键把它们变成
+    /// `paste:` 之类的动作。只有菜单栏图标的 App 没有主菜单，于是设置窗里的
+    /// key 怎么按 ⌘V 都粘不进去，只能右键。
+    private func installEditMenu() {
+        let edit = NSMenu(title: "编辑")
+        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let main = NSMenu()
+        main.addItem(withTitle: "落音", action: nil, keyEquivalent: "").submenu = NSMenu()
+        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        NSApp.mainMenu = main
+    }
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -1389,6 +1417,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return String(text.prefix(60))
     }
 
+    // MARK: - 粘贴 key 的自测
+
+    private func runKeyPasteTest() {
+        selfTest = true
+        store.readOnly = true
+        store.settings.transcriptionMode = .cohere
+        hub.show(page: .transcription)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [hub] in
+            func fields(_ view: NSView) -> [NSTextField] {
+                ((view as? NSSecureTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+            }
+            guard let root = hub.debugContentView, let window = root.window, let field = fields(root).first else {
+                emit("❌ 找不到 key 输入框")
+                Log.flush()
+                exit(1)
+            }
+            window.makeFirstResponder(field)
+            let board = NSPasteboard.general
+            // 用户的剪贴板原样还回去，图片和富文本也一样。
+            let saved = (board.pasteboardItems ?? []).map { old in
+                let item = NSPasteboardItem()
+                for type in old.types { if let data = old.data(forType: type) { item.setData(data, forType: type) } }
+                return item
+            }
+            board.clearContents()
+            board.setString("selftest-key", forType: .string)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, characters: "v",
+                                            charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9) {
+                NSApp.sendEvent(event)
+            }
+            let ok = field.stringValue == "selftest-key"
+            board.clearContents()
+            if !saved.isEmpty { board.writeObjects(saved) }
+            emit(ok ? "✅ ⌘V 粘进了 key 输入框" : "❌ 没粘进去（\(field.stringValue.count) 个字）")
+            Log.flush()
+            exit(ok ? 0 : 1)
+        }
+    }
+
     // MARK: - 面向说话自测
 
     private final class FaceTestInput: NSTextView {
@@ -1424,12 +1492,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.contentView = input
         window.isReleasedWhenClosed = false
         window.center()
-        // 没有菜单栏的 App 收到 ⌘V 不会自己变成粘贴。
-        let edit = NSMenu()
-        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        let main = NSMenu()
-        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
-        NSApp.mainMenu = main
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
