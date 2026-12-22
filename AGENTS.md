@@ -105,6 +105,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 - **回车拿不准就不按。** 它是整条管线里唯一收不回来的一步，终端里还可能变成「同意」。
 - 转过来先只是等：麦克风开着，录音器只留最后 3 秒，`SpeechListener` 听到人声才起录并带上这 3 秒。
   用户没有按键，麦克风里多半是键盘声，而这一段会被自动发送，所以别跳过这一步。它只认「有人说话」，不认是谁。
+- **说过的话不丢。** 说话时碰了键盘鼠标或换了 App，照样转成文字，只是不按回车；等开口时打字也不打断等待。
 - 只是在等的时候，两个热键手势可以直接接管麦克风（`yieldFaceToHotkey`）。
 - 我们自己合成的按键要夹在 `RealInput.beginSynthetic` / `endSynthetic` 之间，否则会被当成用户在打字。
 - 验证：`--head-test`（只读 AirPods，用 `open` 起）；`--speech-check <wav>`、`--listen-test <wav>`（不要权限）；`--face-test <wav>`（要辅助功能，会占用前台约 13 秒，用 `open` 起）；

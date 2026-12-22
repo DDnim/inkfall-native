@@ -1153,7 +1153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .none: waitForSpeech()
         case .listen: listenFace()
         case .begin: beginFace()
-        case .finish: endFace()
+        case .finish(let touched): endFace(touched: touched)
         case .cancel(let reason): cancelFace(reason.rawValue)
         }
     }
@@ -1209,7 +1209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startLevelTicker()
     }
 
-    private func endFace() {
+    private func endFace(touched: Bool) {
         guard faceOwnsRecorder else { return }
         faceOwnsRecorder = false
         guard recorder.isRecording else { return }
@@ -1218,11 +1218,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             flash(.error, "录音结束失败", seconds: 2.0)
             return
         }
-        finishFace(audio)
+        finishFace(audio, touched: touched)
     }
 
     /// 走到这里的都听到过说话；全静音只会是说话太轻，悄悄收掉。
-    private func finishFace(_ audio: RecordedAudio) {
+    private func finishFace(_ audio: RecordedAudio, touched: Bool = false) {
         // 下一次转头会换掉 `pasteTarget`，所以现在就定下来。
         let target = pasteTarget
         notch.hide()
@@ -1231,8 +1231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.write("face: 没有声音，丢弃")
             return
         }
-        Log.write("face: \(audio.durationMs) ms")
-        transcribeAndInsert(audio, into: target, sendingSince: HeadTracker.now)
+        Log.write("face: \(audio.durationMs) ms\(touched ? "，说话时动过手，不发送" : "")")
+        transcribeAndInsert(audio, into: target, sending: FaceSend(spokeUntil: HeadTracker.now, touched: touched))
     }
 
     private func cancelFace(_ reason: String) {
@@ -1277,15 +1277,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 转写（云端或本地，见 `Transcriber`）→ 加工 → 送回起录时的那个窗口。
     /// 加工那一段九个预设都在，见 `PostProcessingCoordinator`。
     ///
-    /// - Parameter sendingSince: 非 nil = 粘完还要替用户按回车（面向说话）。
-    ///   值是说完的时刻，之后用户又动过键盘鼠标就不按。
+    /// - Parameter sending: 非 nil = 面向说话的一段，粘完可能还要替用户按回车。
     private func transcribeAndInsert(_ audio: RecordedAudio, into faceTarget: PasteTarget? = nil,
-                                     sendingSince: TimeInterval? = nil) {
+                                     sending: FaceSend? = nil) {
         let durationMs = audio.durationMs
         let settings = store.settings
         let modelID = settings.selectedLocalModelId
         let name = Transcriber.label(for: settings)
-        let target = sendingSince == nil ? pasteTarget : faceTarget
+        let target = sending == nil ? pasteTarget : faceTarget
         notch.show(state: .transcribing, message: "\(name) 转写中")
 
         let url = FileManager.default.temporaryDirectory
@@ -1313,7 +1312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     AppDelegate.shared?.lockSessionLanguage(outcome.result.language, policy: policy)
                     AppDelegate.shared?.pendingTranscriptionNotice = outcome.notice
                     AppDelegate.shared?.deliver(outcome.result, into: target, durationMs: durationMs,
-                                                route: outcome.route, sendingSince: sendingSince)
+                                                route: outcome.route, sending: sending)
                 }
             } catch {
                 Log.write("transcribe: 失败 \(error)")
@@ -1335,7 +1334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func deliver(_ result: LocalTranscriber.Result, into target: PasteTarget?,
                          durationMs: UInt64, route: String = "local",
-                         sendingSince: TimeInterval? = nil) {
+                         sending: FaceSend? = nil) {
         guard !result.text.trimmingCharacters(in: .whitespaces).isEmpty else {
             flash(.cancelled, "没听清", seconds: 1.2)
             return
@@ -1354,8 +1353,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 onRemoteStart: { [weak self] preset in
                     self?.notch.show(state: .processing, message: "\(preset.label) · 加工中")
                 })
-            self.insert(outcome, into: target, sendingSince: sendingSince)
+            // 他正打着字就等他停手，别插进半个拼音中间；一直不停手也不能一直等。
+            for _ in 0..<50 where sending != nil && HeadTracker.now - RealInput.last() < 1 {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            self.insert(outcome, into: target, sending: sending)
         }
+    }
+
+    /// 面向说话的一段：这两样都没动过手，才会自动发送。
+    private struct FaceSend {
+        /// 说完的时刻，之后不该再有按键和点击。
+        var spokeUntil: TimeInterval
+        /// 说话时动过。
+        var touched: Bool
     }
 
     /// 一次只粘一段：并发插入会把剪贴板的存/还原搅成一团（见 `MacAutomation.insert`）。
@@ -1363,7 +1374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 加工结果 → 剪贴板/目标窗口。降级提示先说，再粘。
     private func insert(_ outcome: PostProcessingCoordinator.Outcome, into target: PasteTarget?,
-                        sendingSince: TimeInterval? = nil) {
+                        sending: FaceSend? = nil) {
         let text = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             flash(.cancelled, "没听清", seconds: 1.2)
@@ -1381,13 +1392,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // ⚠️ 插入路径里是一连串 `Thread.sleep`（等剪贴板、等激活、等目标读完）。
         // 放主线程会把刘海动画连同整个 UI 冻住半秒以上，所以丢到后台队列。
         // 粘贴之前先看用户动没动过手；粘完再看就分不清是他还是我们合成的按键了。
-        let typed = sendingSince.map { RealInput.last() > $0 } ?? false
+        let typed = sending.map { $0.touched || RealInput.last() > $0.spokeUntil } ?? false
         let settings = store.settings
         RealInput.beginSynthetic()
         Self.insertQueue.async {
-            let before = sendingSince == nil ? nil : target.flatMap { MacAutomation.focusedText(pid: $0.processID) }
+            let before = sending == nil ? nil : target.flatMap { MacAutomation.focusedText(pid: $0.processID) }
             let result = MacAutomation.insert(text, into: target, options: options)
-            if sendingSince != nil, let target {
+            if sending != nil, let target {
                 let sent = Self.send(after: result, target: target, before: before, typed: typed, settings: settings)
                 DispatchQueue.main.async { AppDelegate.shared?.noteSend(sent) }
             }
