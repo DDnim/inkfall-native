@@ -58,6 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 面向说话进行中（转向 Mac 开始、转开结束）。
     private var faceOwnsRecorder = false
     private var faceGesture = FacingGesture()
+    /// 开着麦克风等用户开口时才有。
+    private var faceListener: SpeechListener?
+    /// 听到开口的时刻；还在等就是 nil。
+    private var faceTalkingSince: TimeInterval?
+    private static let waitingForSpeech = "等你开口"
     let head = HeadTracker()
 
     /// 会话内语言锁定：**两段判出同一种语言才锁**（见 `SessionLanguageLock`）。
@@ -117,6 +122,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             emit(String(format: "speech=%.2f 判定=%@", best, best >= SpeechCheck.confidence ? "说话" : "没说话"))
             Log.flush()
             exit(best < 0 ? 1 : 0)
+        }
+
+        // 边听边判的自测：把 wav 按麦克风那样一小块一小块喂进去，看第几秒认出开口。不开麦克风。
+        if let index = arguments.firstIndex(of: "--listen-test") {
+            let data = (try? Data(contentsOf: URL(fileURLWithPath: arguments[safe: index + 1] ?? ""))) ?? Data()
+            guard let info = WAV.parse(data) else {
+                emit("❌ 读不了 wav")
+                Log.flush()
+                exit(1)
+            }
+            let rate = Int(info.sampleRate), channels = Int(info.channels)
+            let pcm = [UInt8](data[info.dataRange])
+            var samples = [Float](repeating: 0, count: rate * channels)   // 先安静一秒
+            samples += stride(from: 0, to: pcm.count - 1, by: 2).map {
+                Float(Int16(bitPattern: UInt16(pcm[$0]) | UInt16(pcm[$0 + 1]) << 8)) / 32768
+            }
+            samples += [Float](repeating: 0, count: rate * channels)
+            let listener = SpeechListener(sampleRate: Double(rate), channels: channels)
+            let chunk = rate / 100 * channels
+            var at: Double?
+            let began = CFAbsoluteTimeGetCurrent()
+            for start in stride(from: 0, to: samples.count, by: chunk) {
+                listener.feed(Array(samples[start..<min(start + chunk, samples.count)]))
+                listener.drain()
+                if listener.heard { at = Double(start + chunk) / Double(rate * channels) - 1; break }
+            }
+            let spent = CFAbsoluteTimeGetCurrent() - began
+            emit((at.map { String(format: "开口后 %.2f 秒认出", $0) } ?? "没听到说话")
+                 + String(format: "（%.1f 秒的声音算了 %.2f 秒）", Double(samples.count) / Double(rate * channels), spent))
+            Log.flush()
+            exit(0)
         }
 
         // 朝向自测：只读 AirPods，不录音。第一次会弹「运动与健身」授权。
@@ -995,6 +1031,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func beginHold() {
+        yieldFaceToHotkey()
         guard !recorder.isRecording else { return }
         // 切换录音进行中时，右⌥ 按住不另起一段 —— 一个麦克风不能同时喂两条管线。
         guard !toggleOwnsRecorder else { return }
@@ -1043,6 +1080,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 按一下开始长录音。刘海显示计时；再按一下走 `endToggle()`。
     private func beginToggle() {
+        yieldFaceToHotkey()
         guard !recorder.isRecording else { return }
         guard recorder.microphoneAuthorized else {
             flash(.error, "麦克风未授权", seconds: 2.0)
@@ -1109,16 +1147,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             now: HeadTracker.now, facing: facing,
             frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
             onlyApp: store.settings.faceOnlyApp, lastInput: RealInput.last(),
+            heard: faceListener?.heard ?? false,
             quietFor: faceOwnsRecorder ? recorder.quietSeconds : nil, pause: store.settings.facePauseSeconds)
         switch action {
-        case .none: trimIdleFaceTake()
+        case .none: waitForSpeech()
+        case .listen: listenFace()
         case .begin: beginFace()
         case .finish: endFace()
         case .cancel(let reason): cancelFace(reason.rawValue)
         }
     }
 
-    private func beginFace() {
+    /// 开麦克风等用户开口。声音只在内存里留最后几秒，不算录音，也不送去任何地方。
+    private func listenFace() {
         // 两个热键手势优先：录音器在它们手上时，这一次转头就不算。
         guard !recorder.isRecording, !holdOwnsRecorder, !toggleOwnsRecorder else { return faceGesture.reset() }
         guard recorder.microphoneAuthorized else {
@@ -1138,8 +1179,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         faceOwnsRecorder = true
+        faceTalkingSince = nil
+        let format = recorder.format
+        let listener = SpeechListener(sampleRate: format.sampleRate, channels: format.channels)
+        faceListener = listener
+        recorder.setTap { listener.feed($0) }
+        waitForSpeech()
+    }
+
+    /// 等的时候每次头部读数都会来：丢掉旧声音，刘海空着就写上「等你开口」
+    /// （上一句的「已发送」还没收走时不抢）。
+    private func waitForSpeech() {
+        guard faceOwnsRecorder, faceTalkingSince == nil else { return }
+        recorder.keepTail(ms: SpeechListener.lookBackMs)
+        if !notch.isVisible { notch.show(state: .idle, message: Self.waitingForSpeech, compact: true) }
+    }
+
+    /// 听到了：前几秒已经在录音器里，接着录就是。
+    private func beginFace() {
+        guard faceOwnsRecorder else { return }
+        recorder.setTap(nil)
+        faceListener = nil
+        faceTalkingSince = HeadTracker.now
         pasteTarget = PasteTarget.current()
-        Log.write("face: 开始，粘贴目标=\(pasteTarget?.appName ?? "无")")
+        Log.write("face: 听到说话，粘贴目标=\(pasteTarget?.appName ?? "无")")
         hideTimer?.invalidate()
         lastHoldNotchSecond = -1
         notch.show(state: .recording, message: "在听 00:00", compact: true)
@@ -1158,26 +1221,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         finishFace(audio)
     }
 
-    /// 没说话就悄悄收掉，不闪提示 —— 人每次看一眼 Mac 都会走到这里。
+    /// 走到这里的都听到过说话；全静音只会是说话太轻，悄悄收掉。
     private func finishFace(_ audio: RecordedAudio) {
-        let spokeUntil = HeadTracker.now
         // 下一次转头会换掉 `pasteTarget`，所以现在就定下来。
         let target = pasteTarget
         notch.hide()
-        // 只挡全静音。「太短」不挡：裁掉静音之后，一个「好」就只有零点几秒。
+        // 「太短」不挡：裁掉静音之后，一个「好」就只有零点几秒。
         guard RecordingSubmissionPolicy.default.verdict(for: audio) != .silent else {
             Log.write("face: 没有声音，丢弃")
             return
         }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let speech = SpeechCheck.hasSpeech(in: audio.data)
-            DispatchQueue.main.async {
-                guard let self = AppDelegate.shared else { return }
-                Log.write("face: \(audio.durationMs) ms 说话=\(speech ? "是" : "否")")
-                guard speech else { return }
-                self.transcribeAndInsert(audio, into: target, sendingSince: spokeUntil)
-            }
-        }
+        Log.write("face: \(audio.durationMs) ms")
+        transcribeAndInsert(audio, into: target, sendingSince: HeadTracker.now)
     }
 
     private func cancelFace(_ reason: String) {
@@ -1186,16 +1241,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         faceOwnsRecorder = false
         recorder.cancel()
         stopLevelTicker()
-        notch.hide()
-        Log.write("face: 取消（\(reason)）")
+        let waiting = faceTalkingSince == nil
+        faceListener = nil
+        faceTalkingSince = nil
+        // 还在等的时候，刘海上可能是上一句的进度，别替它收掉。
+        if !waiting || notch.debugMessage == Self.waitingForSpeech { notch.hide() }
+        Log.write("face: 取消（\(reason)）\(waiting ? "，还没开口" : "")")
     }
 
-    /// 面向着但一直没说话时，把前面的安静丢掉，只留最后一小截。
-    /// 不丢的话坐着看一小时屏幕就攒了 300 多 MB 的空白。
-    private func trimIdleFaceTake() {
-        guard faceOwnsRecorder, recorder.takeDurationSeconds > 15,
-              recorder.takePeak < RecordingSubmissionPolicy.default.minimumPeakLevel else { return }
-        _ = try? recorder.flushSegment(retainingTailMs: 1500)
+    /// 只是在等开口的话，麦克风让给按键手势。
+    private func yieldFaceToHotkey() {
+        if faceOwnsRecorder, faceTalkingSince == nil { cancelFace("热键") }
     }
 
     /// 两个手势共用的尾巴：太短 / 全静音的一段不进管线 —— 但**必须给反馈**。
@@ -1709,7 +1765,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func pushLevel() {
         notch.setLevel(Double(recorder.level))
         guard holdOwnsRecorder || toggleOwnsRecorder || faceOwnsRecorder, recorder.isRecording else { return }
-        let whole = Int(recorder.takeDurationSeconds)
+        // 面向说话往回带了几秒，计时从开口算。
+        let whole = Int(faceOwnsRecorder ? HeadTracker.now - (faceTalkingSince ?? HeadTracker.now)
+                                         : recorder.takeDurationSeconds)
         guard whole != lastHoldNotchSecond else { return }
         lastHoldNotchSecond = whole
         // ⚠️ 切换录音的前缀必须在这里也带上。这个函数 30 Hz 在跑，

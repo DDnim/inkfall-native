@@ -39,6 +39,14 @@ final class AudioRecorder: @unchecked Sendable {
 
     private let trimmer = SilenceTrimmer.default
 
+    /// 边录边交出去的一份（交错 float）。在 I/O 线程上叫，里面不许做重活。停录时清掉。
+    private var tap: (@Sendable ([Float]) -> Void)?
+
+    /// 当前的采样率与声道数；`start()` 成功之后才准。
+    var format: (sampleRate: Double, channels: Int) { lock.withLock { (sampleRate, channelCount) } }
+
+    func setTap(_ tap: (@Sendable ([Float]) -> Void)?) { lock.withLock { self.tap = tap } }
+
     // MARK: - 权限
 
     var microphoneAuthorized: Bool {
@@ -206,6 +214,7 @@ final class AudioRecorder: @unchecked Sendable {
 
         lock.lock()
         running = false
+        tap = nil
         let durationMs = startedAt.map { UInt64((CFAbsoluteTimeGetCurrent() - $0) * 1000) } ?? 0
         let raw = pcm
         pcm = Data()
@@ -264,12 +273,24 @@ final class AudioRecorder: @unchecked Sendable {
                        rate: rate, channels: channels, filenamePrefix: "inkfall-segment")
     }
 
+    /// 只留最后 `ms` 毫秒，前面的丢掉，继续录。电平记录不动。
+    func keepTail(ms: Int) {
+        lock.withLock {
+            let frame = max(channelCount, 1) * 2
+            let bytes = Int(sampleRate * Double(ms) / 1000) * frame
+            guard pcm.count > bytes else { return }
+            pcm = Data(pcm.suffix(bytes))
+            startedAt = CFAbsoluteTimeGetCurrent() - Double(ms) / 1000
+        }
+    }
+
     /// 丢掉当前录音，不产出任何东西。
     func cancel() {
         lock.lock()
         let u = unit
         let wasRunning = running
         running = false
+        tap = nil
         pcm.removeAll(keepingCapacity: true)
         startedAt = nil
         peakLevel = 0
@@ -458,7 +479,9 @@ final class AudioRecorder: @unchecked Sendable {
         if loudness >= RecordingSubmissionPolicy.default.minimumPeakLevel {
             lastSoundAt = CFAbsoluteTimeGetCurrent()
         }
+        let tap = tap
         lock.unlock()
+        tap?(samples)
     }
 }
 

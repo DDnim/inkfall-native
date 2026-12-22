@@ -1,6 +1,6 @@
 import Foundation
 
-/// 「面向说话」这个手势：转向 Mac 起录，转开收尾。
+/// 「面向说话」这个手势：转向 Mac 开始等，听到说话才起录，停顿或转开收尾。
 ///
 /// 与两个热键手势不同，它不是用户**刻意**按下的 —— 人面向 Mac 多半是来看、来打字的。
 /// 所以打了字、换了 App 就作废，而且一次转头只起录一次。
@@ -11,10 +11,15 @@ public struct FacingGesture: Sendable, Equatable {
         case typed
         /// 录音期间前台换了 App。
         case otherApp
+        /// 一直没开口就转开了。
+        case silent
     }
 
     public enum Action: Sendable, Equatable {
         case none
+        /// 开麦克风等着，还不算录音。
+        case listen
+        /// 听到说话了，从这里开始录。
         case begin
         case finish
         case cancel(CancelReason)
@@ -26,34 +31,42 @@ public struct FacingGesture: Sendable, Equatable {
     /// 再长就超过 Groq / OpenAI 单个文件 25 MB 的上限。
     public static let maximumTake: TimeInterval = 240
 
-    private var startedAt: TimeInterval?
+    private var listeningSince: TimeInterval?
+    private var talkingSince: TimeInterval?
     private var app: String?
     /// 这一次转头已经用掉了，要先转开才有下一次。
     private var spent = false
 
     public init() {}
 
-    public var isTalking: Bool { startedAt != nil }
+    public var isTalking: Bool { talkingSince != nil }
 
     /// - Parameters:
     ///   - frontApp: 前台 App 的 bundle id。
     ///   - onlyApp: 只在这个 App 里用；空串 = 任何 App。
     ///   - lastInput: 上一次真实按键或点击的时刻（与 `now` 同一个时钟）。
+    ///   - heard: 开麦克风以来有没有听到人说话。
     ///   - quietFor: 出过声之后安静了几秒；这一段还没出过声就是 nil。
     ///   - pause: 停顿这么久就先收一段；0 = 只在转开时收。
     public mutating func update(now: TimeInterval, facing: Bool, frontApp: String?,
-                                onlyApp: String, lastInput: TimeInterval,
+                                onlyApp: String, lastInput: TimeInterval, heard: Bool,
                                 quietFor: TimeInterval? = nil, pause: TimeInterval = 0) -> Action {
         if !facing { spent = false }
 
-        if let startedAt {
-            if lastInput > startedAt { return end(.cancel(.typed)) }
+        if let listeningSince {
+            if lastInput > listeningSince { return end(.cancel(.typed)) }
             if frontApp != app { return end(.cancel(.otherApp)) }
+            guard let talkingSince else {
+                if !facing { return end(.cancel(.silent)) }
+                guard heard else { return .none }
+                talkingSince = now
+                return .begin
+            }
             if !facing { return end(.finish) }
             let paused = pause > 0 && (quietFor ?? 0) >= pause
-            if paused || now - startedAt >= Self.maximumTake {
+            if paused || now - talkingSince >= Self.maximumTake {
                 // 还面向着：收掉这一段，下一次 update 立刻接着录。
-                // 不接的话，停顿之后的下一句、坐着看了四分钟屏幕再开口，都录不到。
+                // 不接的话，停顿之后的下一句就录不到。
                 let action = end(.finish)
                 spent = false
                 return action
@@ -65,20 +78,22 @@ public struct FacingGesture: Sendable, Equatable {
         spent = true
         guard now - lastInput >= Self.typingGrace else { return .none }
         guard onlyApp.isEmpty || onlyApp == frontApp else { return .none }
-        startedAt = now
+        listeningSince = now
         app = frontApp
-        return .begin
+        return .listen
     }
 
     /// 起录没成，或者整个功能被关掉了。
     public mutating func reset() {
-        startedAt = nil
+        listeningSince = nil
+        talkingSince = nil
         app = nil
         spent = true
     }
 
     private mutating func end(_ action: Action) -> Action {
-        startedAt = nil
+        listeningSince = nil
+        talkingSince = nil
         app = nil
         // 还面向着就结束的（打字、换 App），要先转开。
         spent = true

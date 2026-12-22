@@ -377,7 +377,7 @@ struct HubView: View {
     private var facingPage: some View {
         VStack(alignment: .leading, spacing: 9) {
             group("开关") {
-                toggleRow("面向说话", "戴着 AirPods 转向 Mac 就开始录音，转开几秒后转写、粘回并发送",
+                toggleRow("面向说话", "戴着 AirPods 转向 Mac，听到你开口才开始录音，停顿或转开后转写、粘回并发送",
                           isOn: Binding(get: { model.settings.faceToTalkEnabled },
                                         set: { model.settings.faceToTalkEnabled = $0 }))
                 HStack(spacing: 9) {

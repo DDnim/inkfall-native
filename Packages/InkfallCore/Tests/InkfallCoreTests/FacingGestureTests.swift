@@ -7,6 +7,7 @@ final class FacingGestureTests: XCTestCase {
     private var lastInput = 0.0
     private var front: String? = "wtome"
     private var only = "wtome"
+    private var heard = true
     private var actions: [FacingGesture.Action] = []
 
     override func setUp() {
@@ -15,34 +16,55 @@ final class FacingGestureTests: XCTestCase {
         lastInput = 0
         front = "wtome"
         only = "wtome"
+        heard = true
         actions = []
     }
 
     private func run(_ seconds: Double, facing: Bool) {
         for _ in 0..<Int((seconds * 25).rounded()) {
             t += 0.04
-            let a = g.update(now: t, facing: facing, frontApp: front, onlyApp: only, lastInput: lastInput)
+            let a = g.update(now: t, facing: facing, frontApp: front, onlyApp: only, lastInput: lastInput, heard: heard)
             if a != .none { actions.append(a) }
         }
     }
 
     func testFacingBeginsAndLeavingFinishes() {
         run(5, facing: true)
-        XCTAssertEqual(actions, [.begin])
+        XCTAssertEqual(actions, [.listen, .begin])
         run(5, facing: false)
-        XCTAssertEqual(actions, [.begin, .finish])
+        XCTAssertEqual(actions, [.listen, .begin, .finish])
         run(5, facing: true)
-        XCTAssertEqual(actions, [.begin, .finish, .begin])
+        XCTAssertEqual(actions, [.listen, .begin, .finish, .listen, .begin])
+    }
+
+    func testNothingIsTakenUntilSpeechIsHeard() {
+        heard = false
+        run(600, facing: true)
+        XCTAssertEqual(actions, [.listen], "坐着看屏幕，等多久都不录")
+        XCTAssertFalse(g.isTalking)
+        heard = true
+        run(1, facing: true)
+        XCTAssertEqual(actions, [.listen, .begin])
+        XCTAssertTrue(g.isTalking)
+    }
+
+    func testLeavingWithoutAWordDropsIt() {
+        heard = false
+        run(3, facing: true)
+        run(1, facing: false)
+        XCTAssertEqual(actions, [.listen, .cancel(.silent)])
+        run(1, facing: true)
+        XCTAssertEqual(actions, [.listen, .cancel(.silent), .listen])
     }
 
     func testTypingCancelsUntilTheNextTurn() {
         run(3, facing: true)
         lastInput = t
         run(10, facing: true)
-        XCTAssertEqual(actions, [.begin, .cancel(.typed)])
+        XCTAssertEqual(actions, [.listen, .begin, .cancel(.typed)])
         run(1, facing: false)
         run(3, facing: true)
-        XCTAssertEqual(actions, [.begin, .cancel(.typed), .begin])
+        XCTAssertEqual(actions, [.listen, .begin, .cancel(.typed), .listen, .begin])
     }
 
     func testTurningBackToTypeDoesNotBegin() {
@@ -55,7 +77,7 @@ final class FacingGestureTests: XCTestCase {
         run(3, facing: true)
         front = "mail"
         run(3, facing: true)
-        XCTAssertEqual(actions, [.begin, .cancel(.otherApp)])
+        XCTAssertEqual(actions, [.listen, .begin, .cancel(.otherApp)])
     }
 
     func testOnlyTheChosenApp() {
@@ -65,12 +87,12 @@ final class FacingGestureTests: XCTestCase {
         run(1, facing: false)
         only = ""
         run(3, facing: true)
-        XCTAssertEqual(actions, [.begin])
+        XCTAssertEqual(actions, [.listen, .begin])
     }
 
     func testALongTakeIsCutBeforeTheUploadLimit() {
         run(FacingGesture.maximumTake + 30, facing: true)
-        XCTAssertEqual(actions, [.begin, .finish, .begin], "接着录，不用先转开")
+        XCTAssertEqual(actions, [.listen, .begin, .finish, .listen, .begin], "接着录，不用先转开")
         let bytes = FacingGesture.maximumTake * 48_000 * 2
         XCTAssertLessThan(bytes, 25_000_000)
     }
@@ -78,24 +100,25 @@ final class FacingGestureTests: XCTestCase {
     func testAPauseSendsAndKeepsListening() {
         func step(quiet: TimeInterval?, pause: TimeInterval = 3) -> FacingGesture.Action {
             t += 0.04
-            return g.update(now: t, facing: true, frontApp: front, onlyApp: only, lastInput: 0,
+            return g.update(now: t, facing: true, frontApp: front, onlyApp: only, lastInput: 0, heard: heard,
                             quietFor: quiet, pause: pause)
         }
+        XCTAssertEqual(step(quiet: nil), .listen)
         XCTAssertEqual(step(quiet: nil), .begin)
-        XCTAssertEqual(step(quiet: nil), .none, "还没开口，等多久都不收")
         XCTAssertEqual(step(quiet: 0.1), .none)
         XCTAssertEqual(step(quiet: 2.9), .none)
         XCTAssertEqual(step(quiet: 3), .finish)
-        XCTAssertEqual(step(quiet: nil), .begin, "不用转开就接着听")
+        XCTAssertEqual(step(quiet: nil), .listen, "不用转开就接着听")
+        XCTAssertEqual(step(quiet: nil), .begin)
         XCTAssertEqual(step(quiet: 60, pause: 0), .none, "关着就只看转开")
-        XCTAssertEqual(g.update(now: t + 1, facing: false, frontApp: front, onlyApp: only, lastInput: 0), .finish)
+        XCTAssertEqual(g.update(now: t + 1, facing: false, frontApp: front, onlyApp: only, lastInput: 0, heard: heard), .finish)
     }
 
     func testAFailedStartWaitsForTheNextTurn() {
         run(1, facing: true)
         g.reset()
         run(3, facing: true)
-        XCTAssertEqual(actions, [.begin])
+        XCTAssertEqual(actions, [.listen, .begin])
         XCTAssertFalse(g.isTalking)
     }
 }
