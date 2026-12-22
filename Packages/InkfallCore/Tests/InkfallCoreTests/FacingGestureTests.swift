@@ -127,7 +127,7 @@ final class FacingSettingsTests: XCTestCase {
         s.faceAngleDegrees = 400
         s.faceOnlyApp = ""
         s.sanitize()
-        XCTAssertEqual(s.faceLeaveSeconds, 1)
+        XCTAssertEqual(s.faceLeaveSeconds, 0.5)
         XCTAssertEqual(s.faceAngleDegrees, 45)
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)), s)
     }

@@ -395,10 +395,10 @@ struct HubView: View {
             group("朝向") {
                 sliderRow("转开多久算离开", value: Binding(get: { model.settings.faceLeaveSeconds },
                                                     set: { model.settings.faceLeaveSeconds = $0 }),
-                          in: 1...10, step: 0.5) { String(format: "%.1f 秒", $0) }
+                          in: 0.5...10, step: 0.5) { String(format: "%.1f 秒", $0) }
                 sliderRow("偏多少以内算面向", value: Binding(get: { model.settings.faceAngleDegrees },
                                                       set: { model.settings.faceAngleDegrees = $0 }),
-                          in: 10...45, step: 5) { "\(Int($0))°" }
+                          in: 5...45, step: 5) { "\(Int($0))°" }
             }
             group("发送") {
                 toggleRow("粘完按回车", "确认文字进了输入框才按",

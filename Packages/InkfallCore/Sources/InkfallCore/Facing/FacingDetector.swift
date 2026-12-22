@@ -37,6 +37,13 @@ public struct FacingDetector: Sendable {
         public var lostAfter: TimeInterval = 1.5
 
         public init() {}
+
+        /// 按设置里的角度配好进出两道线。中间的缓冲平时是 15°；
+        /// 最低那一档（5°）收窄到 10°，不然转进来很严、转开却还是很松。
+        public mutating func setAngle(_ degrees: Double) {
+            enterAngle = degrees
+            leaveAngle = degrees + min(15, degrees * 2)
+        }
     }
 
     public enum State: Equatable, Sendable {

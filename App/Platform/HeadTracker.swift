@@ -28,8 +28,7 @@ final class HeadTracker {
     nonisolated static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     func apply(_ settings: AppSettings) {
-        detector.config.enterAngle = settings.faceAngleDegrees
-        detector.config.leaveAngle = settings.faceAngleDegrees + 15
+        detector.config.setAngle(settings.faceAngleDegrees)
         detector.config.leaveDelay = settings.faceLeaveSeconds
         settings.faceToTalkEnabled ? start() : stop()
     }

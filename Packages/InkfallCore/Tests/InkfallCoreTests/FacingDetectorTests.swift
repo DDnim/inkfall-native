@@ -108,4 +108,25 @@ final class FacingDetectorTests: XCTestCase {
         XCTAssertEqual(d.state, .lost)
         XCTAssertFalse(d.isCalibrated)
     }
+
+    func testAnglesKeepTheirGapExceptTheLowest() {
+        var c = FacingDetector.Config()
+        for (angle, leave) in [(5.0, 15.0), (10, 25), (20, 35), (45, 60)] {
+            c.setAngle(angle)
+            XCTAssertEqual(c.enterAngle, angle)
+            XCTAssertEqual(c.leaveAngle, leave)
+        }
+    }
+
+    func testTheLowestStepIsStricterBothWays() {
+        d.config.setAngle(5)
+        d.config.leaveDelay = 0.5
+        calibratedAway()
+        hold(8, for: 3)
+        XCTAssertFalse(d.isFacing, "8° 在 10° 那一档算面向，在 5° 这一档不算")
+        hold(3, for: 1)
+        XCTAssertTrue(d.isFacing)
+        hold(18, for: 0.8)
+        XCTAssertFalse(d.isFacing)
+    }
 }

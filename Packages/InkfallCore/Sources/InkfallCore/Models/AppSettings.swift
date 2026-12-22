@@ -216,8 +216,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         // 直接回落默认会把用户选过的档位悄悄降级。
         selectedLocalModelId = LocalModels.migrate(id: selectedLocalModelId)
         processingMemoryContext = String(processingMemoryContext.prefix(8000))
-        faceLeaveSeconds = min(max(faceLeaveSeconds, 1), 10)
-        faceAngleDegrees = min(max(faceAngleDegrees, 10), 45)
+        faceLeaveSeconds = min(max(faceLeaveSeconds, 0.5), 10)
+        faceAngleDegrees = min(max(faceAngleDegrees, 5), 45)
         // 提示词会占解码上下文，词表必须有上限；顺带去空去重。
         var seenVocabulary = Set<String>()
         transcriptionVocabulary = transcriptionVocabulary
