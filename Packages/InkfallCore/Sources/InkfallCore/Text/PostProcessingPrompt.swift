@@ -129,18 +129,18 @@ public extension PostProcessingPreset {
         }
     }
 
-    /// 界面与刘海上的名字（沿用 Tauri 版的中文文案，用户认得出来）。
+    /// 设置窗里的名字。
     var label: String {
         switch self {
-        case .basic: return "基础整理（本地）"
+        case .basic: return "基础整理"
         case .light: return "轻度整理"
         case .clean: return "清理口语"
         case .polish: return "润色表达"
         case .summary: return "简短总结"
-        case .email: return "邮件模式"
-        case .notes: return "笔记模式"
+        case .email: return "邮件"
+        case .notes: return "笔记"
         case .meeting: return "会议纪要"
-        case .custom: return "自定义 prompt"
+        case .custom: return "自定义"
         }
     }
 

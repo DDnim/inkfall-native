@@ -7,105 +7,63 @@ import InkfallCore
 /// 窗口是一块 520 × (136 + 安全区) 的**固定画布**，永不改尺寸；可见的胶囊在
 /// 里面变形。因为窗口永久 click-through，多出来的透明区域挡不住任何东西 ——
 /// 「先长大再展开」的编排因此免费。
+///
+/// 平时只从刘海向两侧变宽：左边一滴墨说现在在做什么，右边是计时或「转写」「整理」。
+/// 有话要告诉人时才往下展开。
 @MainActor
 final class NotchOverlayController {
 
     private var window: NSPanel?
-    private let model = NotchModel()
+    let model = NotchModel()
 
     /// 只有目标屏真的变了才 setFrame —— 它是这条路径上最贵的一步。
     private var currentScreenFrame: CGRect?
+    /// 收起的动画放完才真的把窗口拿走。
+    private var orderOut: DispatchWorkItem?
+    private static let closing: TimeInterval = 0.3
 
-    // MARK: - 悬停
-
-    /// hover 条上的三个动作。宿主注入 —— 刘海不认识会话。
-    struct HoverActions {
-        var cut: () -> Void
-        var togglePause: () -> Void
-        var stop: () -> Void
-    }
-
-    var hoverActions: HoverActions?
-
-    /// 窗口永久 click-through，收不到 mouseEntered/Exited，只能轮询。
-    /// 120ms：跟手，又不至于让一个常驻计时器变成耗电项。
-    private static let hoverPollSeconds: TimeInterval = 0.12
-    private var hoverTimer: Timer?
-
-    /// 这一刻有没有 hover 条可展开。
-    ///
-    /// 只有长录会话有。按住说话同样是紧凑胶囊，但那时手正按在键上，
-    /// 条上三个按钮一个都用不上 —— 给它展开只会挡住计时。
-    func setHoverStripAvailable(_ available: Bool) {
-        guard model.stripAvailable != available else { return }
-        model.stripAvailable = available
-        if available {
-            startHoverPolling()
-        } else {
-            stopHoverPolling()
-        }
-    }
-
-    private func startHoverPolling() {
-        guard hoverTimer == nil else { return }
-        hoverTimer = Timer.scheduledTimer(withTimeInterval: Self.hoverPollSeconds,
-                                          repeats: true) { _ in
-            Task { @MainActor in self.pollHover() }
-        }
-    }
-
-    /// ⚠️ 这里**必须无条件**把 click-through 放回去。overlay 卡在
-    /// 「接受点击」是能把整个屏幕顶端点死的，而且用户完全看不出是谁在吃他的点击。
-    private func stopHoverPolling() {
-        hoverTimer?.invalidate()
-        hoverTimer = nil
-        model.hover = .none
-        window?.ignoresMouseEvents = true
-    }
-
-    private func pollHover() {
-        guard let panel = window, model.visible else {
-            stopHoverPolling()
-            return
-        }
-        // 命中判的是**当前绘制的胶囊**，不是画布 —— 画布 520×168 里绝大部分
-        // 是透明的，拿它当热区会让鼠标一飘到屏幕顶端就触发。
-        let rect = OverlayGeometry.capsuleRect(canvas: panel.frame, capsule: model.capsule)
-        let response = OverlayHover.response(hovering: rect.contains(NSEvent.mouseLocation),
-                                             stripAvailable: model.stripAvailable)
-        guard response != model.hover else { return }
-        model.hover = response
-        panel.ignoresMouseEvents = !OverlayHover.wantsMouseEvents(response)
-    }
-
-    /// - Parameter compact: 紧凑胶囊 —— 只排一行、矮一半。录音中用它：
-    ///   胶囊亮着本身就代表在录音，再写一行「正在录音」是白占屏幕顶部。
-    func show(state: OverlayState, message: String = "", title: String? = nil,
-              compact: Bool = false) {
-        model.compact = compact
-        model.state = state
-        model.message = message
-        model.title = title
+    /// - Parameters:
+    ///   - trailing: 刘海右边的几个字：计时、「转写」。
+    ///   - line: 要告诉用户的话；没有就不往下展开。
+    func show(state: OverlayState, trailing: String = "", line: String? = nil, detail: String? = nil) {
+        orderOut?.cancel()
+        orderOut = nil
         ensureWindow()
         position()
         window?.orderFrontRegardless()
+        // 只念要告诉用户的话；录音、转写这些过程不去打断他。
+        if let line, line != model.line || !model.visible { announce(line, detail) }
+        model.state = state
+        model.trailing = trailing
+        model.line = line
+        model.detail = detail
         model.visible = true
     }
 
+    func show(_ notice: OverlayNotice) {
+        show(state: notice.state, trailing: notice.sent ? "↵" : "", line: notice.line, detail: notice.detail)
+    }
+
     func hide() {
-        model.compact = false
+        guard model.visible else { return }
         model.visible = false
-        // 收走之前先把 click-through 放回去 —— 一个 orderOut 掉的窗口
-        // 仍然会因为 ignoresMouseEvents=false 而在下次显示时吃掉第一次点击。
-        setHoverStripAvailable(false)
-        window?.orderOut(nil)
+        let work = DispatchWorkItem { [weak self] in self?.window?.orderOut(nil) }
+        orderOut = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.closing, execute: work)
     }
 
     var isVisible: Bool { model.visible }
 
-    /// 录音电平（0…1）。呼吸带的幅度直接跟着它走。
+    /// 录音电平（0…1）。墨滴下面的水纹跟着它走。
     func setLevel(_ level: Double) {
         model.level = min(max(level, 0), 1)
+    }
+
+    private func announce(_ line: String, _ detail: String?) {
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: [line, detail].compactMap { $0 }.joined(separator: "，"),
+            .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
     }
 
     // MARK: - 窗口
@@ -133,10 +91,7 @@ final class NotchOverlayController {
         panel.ignoresMouseEvents = true      // 永久 click-through
         panel.isMovable = false
 
-        let host = FirstMouseHostingView(rootView: NotchOverlayView(model: model,
-                                                                   actions: { [weak self] in
-            self?.hoverActions
-        }))
+        let host = NSHostingView(rootView: NotchOverlayView(model: model))
         host.frame = panel.contentView?.bounds ?? .zero
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
@@ -150,9 +105,8 @@ final class NotchOverlayController {
 
         let frame = screen.frame
         let inset = ScreenInfo.topInset(screen)
-        let notch = ScreenInfo.notchWidth(screen)
         model.topInset = inset
-        model.notchWidth = notch
+        model.notchWidth = ScreenInfo.notchWidth(screen)
 
         guard currentScreenFrame != frame else { return }
         currentScreenFrame = frame
@@ -165,229 +119,183 @@ final class NotchOverlayController {
         panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: false)
     }
 
-    /// 供验证脚本读取的当前几何。
-    var debugFrame: NSRect? { window?.frame }
-    var debugIsCompact: Bool { model.compact }
-    var debugMessage: String { model.message }
-    var debugTitle: String { model.title ?? "" }
-    var debugState: String { model.state.rawValue }
-    var debugHover: String { "\(model.hover)" }
-    var debugAcceptsClicks: Bool { window?.ignoresMouseEvents == false }
-    /// 胶囊在屏幕坐标里的矩形。自测拿它算按钮该点哪儿。
-    var debugCapsuleRect: NSRect? {
-        guard let frame = window?.frame else { return nil }
-        return OverlayGeometry.capsuleRect(canvas: frame, capsule: model.capsule)
-    }
-
-    /// 实测的刘海宽 + 由它算出的胶囊尺寸。
-    /// Tauri 版读不到真实刘海宽（`auxiliaryTopLeftArea` 是 Swift-only API），
-    /// 只能硬编码 184 —— 这里能看出真值与它差多少。
-    var debugCapsule: String {
+    /// 自测用：现在画的是什么。
+    var debugSummary: String {
         let c = model.capsule
-        return String(format: "notchWidth=%.0f(硬编码回落=%.0f) inset=%.0f capsule=%.0fx%.0f",
-                      model.notchWidth, OverlayGeometry.estimatedNotchWidth,
-                      model.topInset, c.width, c.height)
+        return "状态=\(model.state.rawValue) 右=「\(model.trailing)」 话=「\(model.line ?? "")」"
+            + String(format: " 刘海=%.0f×%.0f 胶囊=%.0f×%.0f", model.notchWidth, model.topInset, c.width, c.height)
     }
 }
 
-/// 刘海要画的内容。用 `@Observable` 而不是事件字符串 ——
-/// 这一层在 Tauri 版是 20 个 `overlay://*` 事件，原生版直接绑定。
+/// 刘海要画的内容。
 @MainActor
 @Observable
 final class NotchModel {
-    var state: OverlayState = .idle
-    var message: String = ""
-    var title: String?
+    var state: OverlayState = .waiting
+    var trailing = ""
+    var line: String?
+    var detail: String?
     var level: Double = 0
     var visible = false
-    var compact = false
     var topInset: Double = 32
     var notchWidth: Double = OverlayGeometry.estimatedNotchWidth
-    var hover: OverlayHoverResponse = .none
-    var stripAvailable = false
 
     var capsule: CapsuleSize {
-        OverlayGeometry.capsule(state: state, topInset: topInset,
-                                notchWidth: notchWidth,
-                                compact: compact, hoverStrip: hover == .strip)
+        visible ? OverlayGeometry.open(topInset: topInset, notchWidth: notchWidth, line: line, detail: detail)
+                : OverlayGeometry.closed(topInset: topInset, notchWidth: notchWidth)
     }
-}
-
-/// 借来收 hover 条上的点击。
-///
-/// overlay 是不激活的面板，永远不会成为 key window —— 默认情况下落在
-/// 非 key 窗口上的第一次点击只会被拿去「让窗口变 key」，按钮收不到。
-/// hover 条上的每一次点击都是**第一次**点击，所以这个 override 不是优化，
-/// 是那三个按钮能不能用的前提。
-private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 struct NotchOverlayView: View {
-    @Bindable var model: NotchModel
-    /// 迟绑定：hover 条的动作在窗口建好之后才由宿主注入。
-    let actions: () -> NotchOverlayController.HoverActions?
-
-    /// 状态色。刘海永远浮在别人的窗口上，所以这套色**固定，不随系统明暗翻转**。
-    /// 紫色是唯一的非墨色相，专留给「机器在思考」，不与转写的青混淆。
-    private var tint: Color {
-        switch model.state {
-        case .idle, .cancelled: return Color(red: 0.70, green: 0.65, blue: 0.58) // #B3A794
-        case .recording: return Color(red: 0.84, green: 0.35, blue: 0.29)        // #D65A4A 朱砂
-        case .transcribing: return Color(red: 0.44, green: 0.75, blue: 0.70)     // #6FBFB2 青
-        case .processing: return Color(red: 0.73, green: 0.55, blue: 0.88)       // #B98BE0 紫
-        case .success: return Color(red: 0.44, green: 0.71, blue: 0.42)
-        case .error: return Color(red: 0.88, green: 0.64, blue: 0.23)            // #E0A33A 琥珀
-        case .notePaused: return Color(red: 0.70, green: 0.65, blue: 0.58)
-        }
-    }
-
-    /// 光晕强度是**状态固定**的，不是纯电平驱动：录音跟着实时音频呼吸，
-    /// 而每个终止态给一个稳定强度 —— 失败在电平 0 时也要站得住，
-    /// 取消/空操作则要读得很淡。
-    private var haloOpacity: Double {
-        switch model.state {
-        case .recording: return 0.18 + model.level * 0.4
-        case .error: return 0.50
-        case .cancelled: return 0.12
-        case .notePaused: return 0.0
-        case .success: return 0.34
-        case .transcribing, .processing: return 0.32
-        default: return 0.16
-        }
-    }
+    let model: NotchModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let capsule = model.capsule
         ZStack(alignment: .top) {
-            // ⚠️ 展开 hover 条时窗口会临时收鼠标事件，而这块画布铺满了
-            // 520×168。不关掉它的命中，胶囊之外那一大片透明区域会把
-            // 菜单栏的点击全吃掉。
-            Color.clear.allowsHitTesting(false)
-            UnevenRoundedRectangle(
-                bottomLeadingRadius: 18,
-                bottomTrailingRadius: 18)
-                // ⚠️ 纯黑。任何偏暖的近黑都会在硬件刘海边缘露出接缝。
+            Color.clear
+            UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
+                // ⚠️ 纯黑。任何偏色的近黑都会在硬件刘海边缘露出接缝。
                 .fill(Color.black)
+                .overlay(alignment: .top) {
+                    if model.visible { content.transition(.opacity) }
+                }
                 .frame(width: capsule.width, height: capsule.height)
-                .overlay(alignment: .top) { band(width: capsule.width) }
-                .overlay(alignment: .bottom) { content(capsule: capsule) }
-                .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12))
+                .shadow(color: .black.opacity(model.line == nil ? 0 : 0.4), radius: 10, y: 5)
         }
         .frame(width: OverlayGeometry.canvasWidth,
                height: OverlayGeometry.canvasHeight(topInset: model.topInset),
                alignment: .top)
-        // 普通状态 hover = 淡化让路；落笔胶囊反过来，展开条且**绝不淡化**
-        // —— 淡化的按钮既难认也难点。
-        .opacity(model.visible ? (model.hover == .dim ? 0.32 : 1) : 0)
-        .animation(.spring(duration: 0.42, bounce: 0.12), value: capsule.height)
-        .animation(.spring(duration: 0.32), value: capsule.width)
-        .animation(.easeOut(duration: 0.2), value: model.visible)
-        .animation(.easeOut(duration: 0.16), value: model.hover)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.12), value: capsule)
+        .animation(.easeOut(duration: 0.15), value: model.visible)
+        .accessibilityHidden(true)
     }
 
-    /// 刘海带：状态点在左翼，锁/标记在右翼，都在带内垂直居中，
-    /// 绝不伸到刘海下面去。
-    private func band(width: Double) -> some View {
-        let bandHeight = model.topInset > 0 ? model.topInset : OverlayGeometry.bandHeight
-        let wing = (width - model.notchWidth) / 2
-        return HStack(spacing: 0) {
-            Circle()
-                .fill(tint)
-                .frame(width: 11, height: 11)
-                .shadow(color: tint.opacity(haloOpacity), radius: 7)
-                .frame(width: max(wing, 44))
-            Spacer(minLength: 0)
-        }
-        .frame(width: width, height: bandHeight)
-    }
+    private var content: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                NotchGlyph(state: model.state, level: model.level, still: reduceMotion)
+                    .frame(width: OverlayGeometry.notchWingWidth)
+                Spacer(minLength: 0)
+                Text(model.trailing)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(NotchInk.text)
+                    .lineLimit(1).fixedSize()
+                    .frame(width: OverlayGeometry.notchWingWidth)
+            }
+            .frame(height: OverlayGeometry.bandHeight(topInset: model.topInset))
 
-    @ViewBuilder
-    private func content(capsule: CapsuleSize) -> some View {
-        if model.hover == .strip {
-            hoverStrip(capsule: capsule)
-        } else if model.compact {
-            // 紧凑胶囊只排一行：计时。胶囊亮着就代表在录音，
-            // 不必再写一遍「正在录音」—— 那既占高度又是废话。
-            Text(model.message)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color(red: 0.945, green: 0.91, blue: 0.84))
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 7)
-                .frame(width: capsule.width)
-        } else {
-            VStack(spacing: 2) {
-                if let title = model.title ?? defaultTitle {
-                    Text(title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.945, green: 0.91, blue: 0.84))
+            if let line = model.line {
+                VStack(spacing: 0) {
+                    Text(line).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(NotchInk.text)
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(height: 19)
+                    if let detail = model.detail, !detail.isEmpty {
+                        Text(detail).font(.system(size: 12)).foregroundStyle(NotchInk.text2)
+                            .lineLimit(2).multilineTextAlignment(.center)
+                    }
                 }
-                if !model.message.isEmpty {
-                    Text(model.message)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color(red: 0.945, green: 0.91, blue: 0.84).opacity(0.62))
-                        .lineLimit(1)
+                .padding(.top, 3)
+                .padding(.horizontal, OverlayGeometry.textMargin)
+            }
+        }
+        // 宽度固定成展开后的大小，变形时字不跟着挤来挤去。
+        .frame(width: OverlayGeometry.open(topInset: model.topInset, notchWidth: model.notchWidth, line: model.line).width)
+    }
+}
+
+/// 状态图形。每种状态的**形状**都不一样，不只是换个颜色。
+struct NotchGlyph: View {
+    let state: OverlayState
+    var level: Double = 0
+    var still = false
+
+    var body: some View {
+        let tint = NotchInk.tint(state)
+        switch state {
+        case .success:
+            Path { p in
+                p.move(to: CGPoint(x: 3.5, y: 9.6))
+                p.addLine(to: CGPoint(x: 7.2, y: 13.3))
+                p.addLine(to: CGPoint(x: 14.6, y: 5))
+            }
+            .stroke(tint, style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+            .frame(width: 18, height: 18)
+        case .waiting, .transcribing, .processing:
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
+                drop(tint, at: still ? 0.75 : context.date.timeIntervalSinceReferenceDate)
+            }
+        default:
+            drop(tint, at: 0)
+        }
+    }
+
+    /// 24×33 的格子画成 20 宽。
+    private func drop(_ tint: Color, at time: Double) -> some View {
+        let hollow = state == .waiting || state == .cancelled
+        return ZStack(alignment: .topLeading) {
+            InkDrop()
+                .stroke(tint, lineWidth: hollow ? 1.4 : 0)
+                .background { if !hollow { InkDrop().fill(tint) } }
+                .frame(width: 13, height: 17)
+                .offset(x: 3.5, y: 0.5 + fall(time))
+                .opacity(state == .waiting ? 0.72 + 0.28 * cos(time * 2 * .pi / 2.4) : 1)
+            if let ripples = ripples(time) {
+                ripple(from: CGPoint(x: 6.5, y: 25.5), width: 11, dip: 3.6, tint, ripples.0)
+                ripple(from: CGPoint(x: 3, y: 29), width: 18, dip: 5.4, tint, ripples.1)
+            }
+            if state == .cancelled {
+                slash.stroke(Color.black, lineWidth: 4.5)
+                slash.stroke(tint, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            }
+            if state == .error {
+                VStack(spacing: 1.8) {
+                    Capsule().frame(width: 1.8, height: 5)
+                    Circle().frame(width: 2, height: 2)
                 }
+                .foregroundStyle(.black).offset(x: 9.1, y: 7)
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 12)
-            .frame(width: capsule.width)
+        }
+        .frame(width: 20, height: 27, alignment: .topLeading)
+    }
+
+    private var slash: Path {
+        Path { p in
+            p.move(to: CGPoint(x: 4, y: 18.5))
+            p.addLine(to: CGPoint(x: 16, y: 3))
         }
     }
 
-    /// 鼠标停在落笔胶囊上时摊开的操作条。
-    ///
-    /// 三个动作都是「录着录着突然要做的事」：切一段、停一下、收工。
-    /// 面板可能被挡在别人窗口后面，快捷键要记，而刘海一直在那儿。
-    ///
-    /// （spec/07 §6 的条是 [拆出][暂停·继续][停止]。**拆出还没做**（#21），
-    /// 摆一个点了没反应的按钮比不摆更糟，所以先放切段 —— 它今天就能用，
-    /// 而且和融合柱里的那组按钮是同一套。）
-    private func hoverStrip(capsule: CapsuleSize) -> some View {
-        let paused = model.state == .notePaused
-        return HStack(spacing: 6) {
-            stripButton("scissors", "切段") { actions()?.cut() }
-                .disabled(paused)
-                .opacity(paused ? 0.35 : 1)
-            stripButton(paused ? "play.fill" : "pause.fill", paused ? "继续" : "暂停") {
-                actions()?.togglePause()
-            }
-            stripButton("stop.fill", "停止", danger: true) { actions()?.stop() }
+    private func ripple(from: CGPoint, width: Double, dip: Double, _ tint: Color, _ opacity: Double) -> some View {
+        let k = 20.0 / 24
+        return Path { p in
+            p.move(to: CGPoint(x: from.x * k, y: from.y * k))
+            p.addQuadCurve(to: CGPoint(x: (from.x + width) * k, y: from.y * k),
+                           control: CGPoint(x: (from.x + width / 2) * k, y: (from.y + dip) * k))
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
-        .frame(width: capsule.width)
+        .stroke(tint, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+        .opacity(opacity)
     }
 
-    private func stripButton(_ icon: String, _ label: String,
-                             danger: Bool = false,
-                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 9, weight: .bold))
-                Text(label).font(.system(size: 11, weight: .medium))
-            }
-            .foregroundStyle(danger ? Color(red: 0.84, green: 0.35, blue: 0.29)
-                                    : Color(red: 0.945, green: 0.91, blue: 0.84))
-            .frame(maxWidth: .infinity)
-            .frame(height: 24)
-            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(RoundedRectangle(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
+    /// 转写时墨滴一滴一滴往下落。
+    private func fall(_ time: Double) -> Double {
+        guard state == .transcribing else { return 0 }
+        let t = time.truncatingRemainder(dividingBy: 1)
+        return t < 0.6 ? -4 * (1 - pow(t / 0.6, 2)) : 0
     }
 
-    private var defaultTitle: String? {
-        switch model.state {
-        case .idle: return "落音 Inkfall"
-        case .recording: return "正在录音"
-        case .transcribing: return "正在转写"
-        case .processing: return "正在加工"
-        case .success: return "已完成"
-        case .cancelled: return "已取消"
-        case .error: return "请求失败"
-        case .notePaused: return "已暂停"
+    /// 内外两圈水纹的深浅；没有水纹的状态是 nil。
+    private func ripples(_ time: Double) -> (Double, Double)? {
+        func hit(_ period: Double, _ delay: Double) -> Double {
+            let t = ((time - delay) / period).truncatingRemainder(dividingBy: 1)
+            return t < 0.55 ? 0.2 : t < 0.75 ? 0.2 + (t - 0.55) * 4 : 1 - (t - 0.75) * 3.2
+        }
+        switch state {
+        // 录音时跟着真实的声音走：没声音就是平的，一眼看得出麦克风收没收到。
+        case .recording: return (0.3 + 0.7 * min(1, level * 1.6), 0.12 + 0.88 * max(0, min(1, level * 1.8 - 0.25)))
+        case .transcribing: return (hit(1, 0), 0.2)
+        case .processing: return (hit(1.2, 0), hit(1.2, 0.3))
         default: return nil
         }
     }

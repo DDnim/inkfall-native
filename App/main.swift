@@ -24,8 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let recorder = AudioRecorder()
     private let notch = NotchOverlayController()
     private lazy var models = ModelCatalog(store: store, transcriber: transcriber)
-    private lazy var hub = HubWindowController(
-        store: store, permissions: permissions, models: models, head: head)
+    private lazy var capture = ShortcutCapture(store: store)
+    private lazy var hubModel = HubModel(store: store, permissions: permissions, models: models,
+                                         head: head, capture: capture)
+    private lazy var hub = HubWindowController(model: hubModel)
 
     private let transcriber = LocalTranscriber()
     /// 转写的唯一入口：按设置走云端或本地，云端不可达时降级到本地。
@@ -36,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 加工那一步要跟用户说的话。攒到粘贴结果那一刻一起说 —— 单独闪一下
     /// 会被紧接着的「粘贴中 / 已粘回 X」在几十毫秒内盖掉。
-    private var pendingProcessingNotice: (text: String, isProblem: Bool)?
+    private var pendingProcessingNotice: String?
     /// 转写那一步的提示（云端没连上、没配 key 时的降级）。加工没话说时才轮到它。
     private var pendingTranscriptionNotice: String?
 
@@ -62,7 +64,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var faceListener: SpeechListener?
     /// 听到开口的时刻；还在等就是 nil。
     private var faceTalkingSince: TimeInterval?
-    private static let waitingForSpeech = "等你开口"
     let head = HeadTracker()
 
     /// 会话内语言锁定：**两段判出同一种语言才锁**（见 `SessionLanguageLock`）。
@@ -93,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         installStatusItem()
         installEditMenu()
+        capture.suspend = { AppDelegate.shared?.hotkeys?.suspend($0) }
+        capture.apply = { AppDelegate.shared?.hotkeys?.update(shortcuts: $0) }
 
         // 预热这份配置真会用到的 API key（后台线程读钥匙串）。
         // 绝不在「用户刚说完话、正等着文字落下来」的路径上现 fork 一个
@@ -181,19 +184,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        // 设置页取证：把某一页画成 PNG（不需要屏幕录制权限）。
+        // 界面取证：画成 PNG，不需要屏幕录制权限。加 `--light` / `--dark` 固定明暗。
         if let index = arguments.firstIndex(of: "--page-shot") {
-            let page = HubModel.Page(rawValue: arguments[safe: index + 1] ?? "") ?? .general
-            let path = arguments[safe: index + 2] ?? "/tmp/inkfall-page.png"
-            store.readOnly = true
-            hub.show(page: page)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [hub] in
-                guard let view = hub.debugContentView,
-                      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
-                view.cacheDisplay(in: view.bounds, to: rep)
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                exit(0)
-            }
+            runPageShot(page: arguments[safe: index + 1] ?? "", path: arguments[safe: index + 2] ?? "/tmp/inkfall-page.png")
+            return
+        }
+        if arguments.contains("--rebind-test") {
+            runRebindTest()
+            return
+        }
+        if let index = arguments.firstIndex(of: "--notch-shot") {
+            runNotchShot(directory: arguments[safe: index + 1] ?? "/tmp")
             return
         }
 
@@ -235,11 +236,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         // 菜单自测：把托盘菜单（含模型子菜单）的实际结构打出来。
+        if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
         if arguments.contains("--menu-dump") {
             selfTest = true
             emit("托盘菜单：")
             for item in statusItem?.menu?.items ?? [] {
-                emit("  \(item.isSeparatorItem ? "──────" : item.title)")
+                emit("  \(item.isSeparatorItem ? "──────" : item.title)\(item.state == .on ? " ✓" : "")")
                 for sub in item.submenu?.items ?? [] {
                     let mark = sub.state == .on ? "●" : (sub.isSeparatorItem ? " " : "○")
                     emit("    \(mark) \(sub.isSeparatorItem ? "──────" : sub.title)"
@@ -283,6 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         startHotkeys()
         startFacing()
+        models.resumePending()
 
         // 预热本地模型：第一次按住说话不该等几秒的 CoreML 编译。
         // 权重没下过就跳过 —— 静默拉 1.5 GB 是不能接受的。
@@ -335,28 +338,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
-        menu.addItem(.separator())
-        menu.addItem(faceItem)
-        menu.addItem(withTitle: "我现在正对着 Mac（校准）", action: #selector(calibrateFacing), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "刘海自测", action: #selector(testOverlay), keyEquivalent: "")
-        menu.addItem(withTitle: "重新打开引导", action: #selector(reopenOnboarding), keyEquivalent: "")
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "退出落音", action: #selector(quit), keyEquivalent: "q")
-        menu.addItem(quit)
-        for menuItem in menu.items { menuItem.target = self }
         menu.delegate = self
+        // 自己决定哪几行能点。
+        menu.autoenablesItems = false
         item.menu = menu
         statusItem = item
+        rebuildMenu(menu)
+        watchPermissions()
     }
 
-    private let faceItem = NSMenuItem(title: "面向说话", action: #selector(toggleFacing), keyEquivalent: "")
+    /// 缺权限时菜单栏图标上的那个黄点。图标本身是 template，跟着菜单栏变色，点只能另外画。
+    private let statusDot: NSView = {
+        let dot = NSView(frame: NSRect(x: 0, y: 0, width: 7, height: 7))
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor(srgbRed: 0xF0 / 255, green: 0xB0 / 255, blue: 0x4A / 255, alpha: 1).cgColor
+        dot.layer?.cornerRadius = 3.5
+        return dot
+    }()
+
+    private func watchPermissions() {
+        let ready = withObservationTracking { permissions.requiredSatisfied } onChange: {
+            Task { @MainActor in AppDelegate.shared?.watchPermissions() }
+        }
+        guard let button = statusItem?.button else { return }
+        button.toolTip = ready ? "Inkfall" : "Inkfall：\(missingPermission.0)"
+        guard !ready else { return statusDot.removeFromSuperview() }
+        statusDot.setFrameOrigin(NSPoint(x: button.bounds.maxX - 9, y: button.isFlipped ? button.bounds.maxY - 10 : 3))
+        statusDot.autoresizingMask = [.minXMargin]
+        button.addSubview(statusDot)
+    }
+
+    private var missingPermission: (String, String) {
+        permissions.isGranted(.accessibility) ? ("还差麦克风权限", "录不了音，点这里打开")
+                                              : ("还差辅助功能权限", "快捷键没有反应，点这里打开")
+    }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        permissions.refresh()
+        rebuildMenu(menu)
+    }
+
+    private func rebuildMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ note: String? = nil, _ action: Selector?, key: String = "") -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            item.isEnabled = action != nil
+            if let note {
+                if #available(macOS 14.4, *) { item.subtitle = note } else { item.title = "\(title)：\(note)" }
+            }
+            menu.addItem(item)
+            return item
+        }
+        /// 只是告诉用户该按什么，点不了。
+        func shortcut(_ title: String, _ shortcut: Shortcut) {
+            let style = NSMutableParagraphStyle()
+            style.tabStops = [NSTextTab(textAlignment: .right, location: 210)]
+            add(title, nil, nil).attributedTitle = NSAttributedString(
+                string: "\(title)\t\(shortcut.compactLabel)",
+                attributes: [.font: NSFont.menuFont(ofSize: 0), .paragraphStyle: style,
+                             .foregroundColor: NSColor.secondaryLabelColor])
+        }
+
+        if permissions.requiredSatisfied {
+            shortcut("按住说话", store.shortcuts.overlayHold)
+            shortcut("切换录音", store.shortcuts.toggleRecording)
+        } else {
+            let (title, note) = missingPermission
+            add(title, note, #selector(showPermissions)).image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
+                                                                         accessibilityDescription: "需要处理")
+        }
+        menu.addItem(.separator())
         let on = store.settings.faceToTalkEnabled
-        faceItem.state = on ? .on : .off
-        faceItem.title = on ? "面向说话：\(head.summary)" : "面向说话"
+        let status = head.summary + (head.offset.map { "，偏了 \(abs($0))°" } ?? "")
+        add("面向说话", on ? status : nil, #selector(toggleFacing)).state = on ? .on : .off
+        if on, head.state != .lost { _ = add("我现在正对着 Mac", nil, #selector(calibrateFacing)) }
+        menu.addItem(.separator())
+        _ = add("设置…", nil, #selector(showSettings), key: ",")
+        _ = add("退出 Inkfall", nil, #selector(quit), key: "q")
     }
 
     @objc private func toggleFacing() {
@@ -365,26 +424,161 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func calibrateFacing() { head.calibrate() }
-
-    @objc private func reopenOnboarding() { showOnboarding() }
+    @objc private func showPermissions() { hub.show(page: .permissions) }
     @objc private func showSettings() { hub.show() }
-    /// 刘海自测：把几个状态依次画一遍。录音管线接上之前，
-    /// 这是唯一能看到墨锭真实渲染的方式（截图受 TCC 限制）。
-    @objc private func testOverlay() {
-        let beats: [(OverlayState, String, Double)] = [
-            (.recording, "录音 00:03", 0),
-            (.transcribing, "正在转写", 1.4),
-            (.processing, "正在加工", 2.6),
-            (.success, "已粘贴回原窗口", 3.8),
+
+    // MARK: - 界面取证
+
+    /// 把设置窗的一页（或 `onboarding1`…`3`）画成 PNG。
+    private func runPageShot(page: String, path: String) {
+        store.readOnly = true
+        let arguments = ProcessInfo.processInfo.arguments
+        // 只画图，不去抢用户正在用的窗口的焦点。
+        NSApp.setActivationPolicy(.prohibited)
+        if arguments.contains("--light") { NSApp.appearance = NSAppearance(named: .aqua) }
+        if arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if let raw = arguments.firstIndex(of: "--mode").flatMap({ arguments[safe: $0 + 1] }),
+           let mode = TranscriptionMode(rawValue: raw) { store.settings.transcriptionMode = mode }
+        if let raw = arguments.firstIndex(of: "--preset").flatMap({ arguments[safe: $0 + 1] }),
+           let preset = PostProcessingPreset(rawValue: raw) { store.settings.postProcessingPreset = preset }
+        if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
+        if page.hasPrefix("onboarding") {
+            showOnboarding(step: OnboardingView.Step(rawValue: (Int(page.suffix(1)) ?? 1) - 1) ?? .permissions)
+        } else {
+            hub.show(page: SettingsStep(rawValue: page) ?? .speak)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [self] in
+            guard let view = onboardingWindow?.contentView ?? hub.debugContentView else { exit(1) }
+            exit(Self.draw(view, to: path) ? 0 : 1)
+        }
+    }
+
+    /// 在进程内画，锁着屏也能用。
+    ///
+    /// ⚠️ `cacheDisplay` 画不出贴着标题栏的 ScrollView（只有一片白），所以它的内容单独画一遍叠上去。
+    private static func draw(_ view: NSView, to path: String) -> Bool {
+        func cache(_ view: NSView) -> NSBitmapImageRep? {
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return rep
+        }
+        func scrolls(_ view: NSView) -> [NSScrollView] {
+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls)
+        }
+        guard let base = cache(view) else { return false }
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(base)
+        let canvas = NSImage(size: view.bounds.size, flipped: false) { rect in
+            image.draw(in: rect)
+            for scroll in scrolls(view) where scroll.bounds.height > 300 {
+                guard let document = scroll.documentView, let rep = cache(document) else { continue }
+                func place(_ r: NSRect) -> NSRect {
+                    view.isFlipped ? NSRect(x: r.minX, y: rect.height - r.maxY, width: r.width, height: r.height) : r
+                }
+                let frame = place(view.convert(scroll.bounds, from: scroll))
+                view.effectiveAppearance.performAsCurrentDrawingAppearance { NSColor(Ink.bg).setFill() }
+                frame.fill()
+                NSGraphicsContext.current?.saveGraphicsState()
+                frame.clip()
+                // 直接画 rep 会把透明的地方也盖上去，套一层 NSImage 才是叠加。
+                let content = NSImage(size: document.bounds.size)
+                content.addRepresentation(rep)
+                content.draw(in: place(view.convert(document.bounds, from: document)))
+                NSGraphicsContext.current?.restoreGraphicsState()
+            }
+            return true
+        }
+        guard let tiff = canvas.tiffRepresentation, let out = NSBitmapImageRep(data: tiff) else { return false }
+        return (try? out.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil
+    }
+
+    /// 改键的整条路：事件进队列 → 本地监听 → 录制器 → 换上去。事件只发给自己，也不写盘。
+    private func runRebindTest() {
+        store.readOnly = true
+        store.shortcuts = ShortcutsConfig()
+        let before = store.shortcuts
+        var suspended: [Bool] = []
+        var applied: [ShortcutsConfig] = []
+        capture.suspend = { suspended.append($0) }
+        capture.apply = { applied.append($0) }
+
+        func post(_ type: NSEvent.EventType, _ keycode: UInt16, _ flags: UInt64, _ text: String = "") {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: .init(rawValue: UInt(flags)),
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: keycode) else { return }
+            NSApp.postEvent(event, atStart: false)
+        }
+        // 左 ⌃ = 59（0x40000 | 设备位 0x1），左 ⌘ = 55（0x100000 | 0x8），D = 2。
+        let control: UInt64 = 0x40001, command: UInt64 = 0x100008
+        Task { @MainActor in
+            var ok = true
+            func check(_ pass: Bool, _ what: String) {
+                ok = ok && pass
+                FileHandle.standardError.write(Data("\(pass ? "✅" : "❌") \(what)\n".utf8))
+            }
+            func settle() async { try? await Task.sleep(for: .milliseconds(300)) }
+
+            capture.start(.hold)
+            post(.flagsChanged, 59, control); post(.flagsChanged, 55, control | command)
+            post(.flagsChanged, 55, control); post(.flagsChanged, 59, 0)
+            await settle()
+            check(applied.last?.overlayHold != before.overlayHold && capture.slot == nil,
+                  "按住说话录成 \(store.shortcuts.overlayHold.compactLabel)")
+            check(suspended == [true, false], "录的时候停了全局快捷键，录完恢复")
+
+            capture.start(.toggle)
+            post(.flagsChanged, 59, control); post(.keyDown, 2, control, "d")
+            post(.keyUp, 2, control, "d"); post(.flagsChanged, 59, 0)
+            await settle()
+            check(applied.last?.toggleRecording != before.toggleRecording && capture.slot == nil,
+                  "切换录音录成 \(store.shortcuts.toggleRecording.compactLabel)")
+
+            let kept = store.shortcuts
+            capture.start(.toggle)
+            post(.keyDown, 2, 0, "d"); post(.keyUp, 2, 0, "d")
+            await settle()
+            check(capture.slot == .toggle && capture.message != nil && store.shortcuts == kept,
+                  "单个字母不收：\(capture.message?.text ?? "")")
+            post(.keyDown, 53, 0, "\u{1b}")
+            await settle()
+            check(capture.slot == nil && store.shortcuts == kept && suspended.last == false, "Esc 取消，原来的键不变")
+            exit(ok ? 0 : 1)
+        }
+    }
+
+    /// 刘海的每种状态各画一张。真机上它一闪而过，而且是 click-through 的，没法慢慢看。
+    private func runNotchShot(directory: String) {
+        let states: [(String, OverlayNotice, String)] = [
+            ("waiting", .init(.waiting), ""), ("recording", .init(.recording), "0:07"), ("long", .init(.recording), "12:40"),
+            ("transcribing", .init(.transcribing), "转写"), ("processing", .init(.processing), "整理"),
+            ("success", .pasted(.inserted, appName: "WTome"), ""),
+            ("sent", .pasted(.inserted, appName: "WTome", sending: .send), "↵"),
+            ("short", .init(.cancelled, "太短了，没录上"), ""),
+            ("closed", .pasted(.targetClosed, appName: "Xcode"), ""),
+            ("unsent", .pasted(.inserted, appName: "终端", sending: .unreadable), ""),
+            ("fallback", .pasted(.inserted, appName: "WTome", remark: "还没配 Groq 的 key，用本机转写的"), ""),
+            ("failed", .init(.error, "没转成文字", detail: "Groq 401：Invalid API Key。这个 key 可能已经停用了，换一个再试"), ""),
         ]
-        for (state, message, delay) in beats {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.notch.show(state: state, message: message)
+        var failed = false
+        for flat in [false, true] {
+            for (name, notice, trailing) in states {
+                let model = NotchModel()
+                model.topInset = flat ? 0 : 32
+                model.notchWidth = flat ? 0 : OverlayGeometry.estimatedNotchWidth
+                (model.state, model.trailing, model.line, model.detail) = (notice.state, trailing, notice.line, notice.detail)
+                model.level = 0.5
+                model.visible = true
+                let host = NSHostingView(rootView: NotchOverlayView(model: model)
+                    .background(Color(hex: 0x5B6C86, dark: 0x5B6C86)))
+                host.frame = NSRect(x: 0, y: 0, width: OverlayGeometry.canvasWidth,
+                                    height: OverlayGeometry.canvasHeight(topInset: model.topInset))
+                host.layoutSubtreeIfNeeded()
+                let path = "\(directory)/notch-\(flat ? "flat-" : "")\(name).png"
+                if !Self.draw(host, to: path) { failed = true }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) { [weak self] in
-            self?.notch.hide()
-        }
+        exit(failed ? 1 : 0)
     }
 
     /// 录一段真实音频并把结果打到 stderr。
@@ -620,7 +814,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   "outcome=\(deadResult.outcome.rawValue)")
             check(deadResult.route == .clipboardOnly, "只复制，没有合成任何按键")
             check(pasteboard.string(forType: .string) == deadText, "文字落到了剪贴板")
-            emit("  提示语：\(AutoPaste.message(deadResult.outcome, appName: dead.appName))")
+            let said = OverlayNotice.pasted(deadResult.outcome, appName: dead.appName)
+            emit("  提示语：\(said.line ?? "") / \(said.detail ?? "")")
 
             // ——— ③ 开关关掉：同样只复制。
             emit("③ 自动粘贴开关关闭")
@@ -806,8 +1001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [self] in
             emit("按住中：录音=\(recorder.isRecording) 刘海可见=\(notch.isVisible) "
                  + String(format: "已录=%.2fs", recorder.takeDurationSeconds))
-            emit("  胶囊 紧凑=\(notch.debugIsCompact) 文案=「\(notch.debugMessage)」"
-                 + " \(notch.debugCapsule)")
+            emit("  \(notch.debugSummary)")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) { [self] in
             emit("→ 合成 右⌥ 松开")
@@ -815,7 +1009,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [self] in
             emit("松开后：录音=\(recorder.isRecording) 刘海可见=\(notch.isVisible) "
-                 + "紧凑=\(notch.debugIsCompact) 文案=「\(notch.debugMessage)」")
+                 + notch.debugSummary)
             emit("收到事件：\(selfTestEvents.map(String.init(describing:)).joined(separator: " → "))")
             let ok = selfTestEvents.contains(.overlayHoldPressed)
                 && selfTestEvents.contains(.overlayHoldReleased)
@@ -867,16 +1061,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             emit("松开 ⌥ 两秒后：录音=\(recorder.isRecording) toggle=\(toggleOwnsRecorder) "
                  + "hold=\(holdOwnsRecorder) "
                  + String(format: "已录=%.2fs", recorder.takeDurationSeconds)
-                 + " 刘海=「\(notch.debugMessage)」")
+                 + " \(notch.debugSummary)")
             check(recorder.isRecording, "第一次按下后录音器在跑")
             check(toggleOwnsRecorder && !holdOwnsRecorder, "录音器归切换录音，不归推杆")
             check(recorder.takeDurationSeconds > 1.5, "松开 ⌥ 没有把长录停掉")
-            check(notch.debugMessage.hasPrefix("录音"), "刘海显示切换录音的计时")
+            check(notch.model.state == .recording && notch.model.trailing.hasPrefix("0:0"), "刘海显示切换录音的计时")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { chord("第二次") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.4) { [self] in
             emit("第二次之后：录音=\(recorder.isRecording) toggle=\(toggleOwnsRecorder) "
-                 + "刘海=「\(notch.debugMessage)」")
+                 + notch.debugSummary)
             check(!recorder.isRecording, "第二次按下后录音器停了")
             check(!toggleOwnsRecorder, "切换状态已清")
             let toggles = selfTestEvents.filter { $0 == .toggleRecordingPressed }.count
@@ -981,6 +1175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accessibilityWatch = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             Task { @MainActor in
                 guard AXIsProcessTrusted() else { return }
+                AppDelegate.shared?.permissions.refresh()
                 AppDelegate.shared?.startHotkeys()
             }
         }
@@ -1036,7 +1231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 切换录音进行中时，右⌥ 按住不另起一段 —— 一个麦克风不能同时喂两条管线。
         guard !toggleOwnsRecorder else { return }
         guard recorder.microphoneAuthorized else {
-            flash(.error, "麦克风未授权", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1046,7 +1241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try recorder.start()
         } catch {
             Log.write("hotkey: 起录失败 \(error)")
-            flash(.error, "录音启动失败", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
             return
         }
         holdOwnsRecorder = true
@@ -1054,11 +1249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pasteTarget = PasteTarget.current()
         Log.write("hotkey: 粘贴目标=\(pasteTarget?.appName ?? "无")")
         hideTimer?.invalidate()
-        // 紧凑胶囊：只排一行计时。
-        // 不写「正在录音」，也不写「松开结束」—— 手正按着那个键，
-        // 用不着别人提醒它松开。
         lastHoldNotchSecond = -1
-        notch.show(state: .recording, message: "00:00", compact: true)
+        notch.show(state: .recording, trailing: OverlayNotice.clock(0))
         startLevelTicker()
     }
 
@@ -1070,7 +1262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.error, "录音结束失败", seconds: 2.0)
+            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
             return
         }
         submit(audio, tag: "hotkey")
@@ -1083,7 +1275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         yieldFaceToHotkey()
         guard !recorder.isRecording else { return }
         guard recorder.microphoneAuthorized else {
-            flash(.error, "麦克风未授权", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1093,7 +1285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try recorder.start()
         } catch {
             Log.write("toggle: 起录失败 \(error)")
-            flash(.error, "录音启动失败", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
             return
         }
         toggleOwnsRecorder = true
@@ -1102,7 +1294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.write("toggle: 粘贴目标=\(pasteTarget?.appName ?? "无")")
         hideTimer?.invalidate()
         lastHoldNotchSecond = -1
-        notch.show(state: .recording, message: "录音 00:00", compact: true)
+        notch.show(state: .recording, trailing: OverlayNotice.clock(0))
         startLevelTicker()
         Log.write("toggle: 开始长录音")
     }
@@ -1114,7 +1306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.error, "录音结束失败", seconds: 2.0)
+            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
             return
         }
         submit(audio, tag: "toggle")
@@ -1164,7 +1356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !recorder.isRecording, !holdOwnsRecorder, !toggleOwnsRecorder else { return faceGesture.reset() }
         guard recorder.microphoneAuthorized else {
             faceGesture.reset()
-            flash(.error, "麦克风未授权", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1175,7 +1367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             faceGesture.reset()
             Log.write("face: 起录失败 \(error)")
-            flash(.error, "录音启动失败", seconds: 2.0)
+            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
             return
         }
         faceOwnsRecorder = true
@@ -1187,12 +1379,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         waitForSpeech()
     }
 
-    /// 等的时候每次头部读数都会来：丢掉旧声音，刘海空着就写上「等你开口」
-    /// （上一句的「已发送」还没收走时不抢）。
+    /// 等的时候每次头部读数都会来：丢掉旧声音，刘海空着就画上等开口的那滴墨
+    /// （上一句的结果还没收走时不抢）。
     private func waitForSpeech() {
         guard faceOwnsRecorder, faceTalkingSince == nil else { return }
         recorder.keepTail(ms: SpeechListener.lookBackMs)
-        if !notch.isVisible { notch.show(state: .idle, message: Self.waitingForSpeech, compact: true) }
+        if !notch.isVisible { notch.show(state: .waiting) }
     }
 
     /// 听到了：前几秒已经在录音器里，接着录就是。
@@ -1205,7 +1397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.write("face: 听到说话，粘贴目标=\(pasteTarget?.appName ?? "无")")
         hideTimer?.invalidate()
         lastHoldNotchSecond = -1
-        notch.show(state: .recording, message: "在听 00:00", compact: true)
+        notch.show(state: .recording, trailing: OverlayNotice.clock(0))
         startLevelTicker()
     }
 
@@ -1215,7 +1407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.error, "录音结束失败", seconds: 2.0)
+            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
             return
         }
         finishFace(audio, touched: touched)
@@ -1245,7 +1437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         faceListener = nil
         faceTalkingSince = nil
         // 还在等的时候，刘海上可能是上一句的进度，别替它收掉。
-        if !waiting || notch.debugMessage == Self.waitingForSpeech { notch.hide() }
+        if !waiting || notch.model.state == .waiting { notch.hide() }
         Log.write("face: 取消（\(reason)）\(waiting ? "，还没开口" : "")")
     }
 
@@ -1262,8 +1454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard verdict == .submit else {
             Log.write("\(tag): 丢弃 \(verdict.rawValue) durationMs=\(audio.durationMs)")
             switch verdict {
-            case .tooShort: flash(.cancelled, "太短了，没录上", seconds: 1.4)
-            case .silent: flash(.cancelled, "没有听到声音", seconds: 1.4)
+            case .tooShort: flash(.init(.cancelled, "太短了，没录上"))
+            case .silent: flash(.init(.cancelled, "没有听到声音"))
             case .submit: break
             }
             return
@@ -1283,16 +1475,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let durationMs = audio.durationMs
         let settings = store.settings
         let modelID = settings.selectedLocalModelId
-        let name = Transcriber.label(for: settings)
         let target = sending == nil ? pasteTarget : faceTarget
-        notch.show(state: .transcribing, message: "\(name) 转写中")
+        notch.show(state: .transcribing, trailing: "转写")
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("inkfall-take-\(UUID().uuidString).wav")
         do {
             try audio.data.write(to: url)
         } catch {
-            flash(.error, "写入临时文件失败", seconds: 2.0)
+            flash(.init(.error, "没转成文字", detail: "临时文件写不进去，磁盘可能满了"))
             return
         }
 
@@ -1317,7 +1508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch {
                 Log.write("transcribe: 失败 \(error)")
                 await MainActor.run {
-                    AppDelegate.shared?.flash(.error, Self.short(error), seconds: 3.0)
+                    AppDelegate.shared?.flash(.init(.error, "没转成文字", detail: Self.short(error)))
                 }
             }
         }
@@ -1336,7 +1527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          durationMs: UInt64, route: String = "local",
                          sending: FaceSend? = nil) {
         guard !result.text.trimmingCharacters(in: .whitespaces).isEmpty else {
-            flash(.cancelled, "没听清", seconds: 1.2)
+            flash(.init(.cancelled, "没听清"))
             return
         }
         Log.write(String(format: "transcribe: %@ %.2fs lang=%@ → %d 字",
@@ -1350,8 +1541,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 result.text,
                 settings: store.settings,
                 durationMs: durationMs,
-                onRemoteStart: { [weak self] preset in
-                    self?.notch.show(state: .processing, message: "\(preset.label) · 加工中")
+                onRemoteStart: { [weak self] _ in
+                    self?.notch.show(state: .processing, trailing: "整理")
                 })
             // 他正打着字就等他停手，别插进半个拼音中间；一直不停手也不能一直等。
             for _ in 0..<50 where sending != nil && HeadTracker.now - RealInput.last() < 1 {
@@ -1377,18 +1568,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         sending: FaceSend? = nil) {
         let text = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            flash(.cancelled, "没听清", seconds: 1.2)
+            flash(.init(.cancelled, "没听清"))
             return
         }
-        // ⚠️ 提示不能在这里 flash：紧接着的「粘贴中」和粘完的「已粘回 X」
-        // 会在几十毫秒内把它盖掉，用户根本来不及看见。攒到粘贴结果那一刻
-        // 一起说（见 `reportPaste`）。
-        pendingProcessingNotice = outcome.notice.map { ($0, outcome.isProblem) }
-            ?? pendingTranscriptionNotice.map { ($0, false) }
+        // ⚠️ 提示不能在这里 flash：粘完的结果会在几十毫秒内把它盖掉，
+        // 用户根本来不及看见。攒到粘贴结果那一刻一起说（见 `reportPaste`）。
+        pendingProcessingNotice = outcome.notice ?? pendingTranscriptionNotice
         pendingTranscriptionNotice = nil
 
         let options = PasteOptions(settings: store.settings)
-        notch.show(state: .processing, message: options.autoPasteEnabled ? "粘贴中" : "复制中")
         // ⚠️ 插入路径里是一连串 `Thread.sleep`（等剪贴板、等激活、等目标读完）。
         // 放主线程会把刘海动画连同整个 UI 冻住半秒以上，所以丢到后台队列。
         // 粘贴之前先看用户动没动过手；粘完再看就分不清是他还是我们合成的按键了。
@@ -1431,28 +1619,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func noteSend(_ decision: AutoSend.Decision) {
         Log.write("face: 发送=\(decision.rawValue)")
-        pendingSendNotice = AutoSend.notice(decision)
+        pendingSend = decision
     }
-    private var pendingSendNotice: String?
+    private var pendingSend: AutoSend.Decision?
 
     func reportPaste(_ result: PasteResult, appName: String?) {
-        var message = AutoPaste.message(result.outcome, appName: appName)
-        if let sent = pendingSendNotice {
-            message += " · \(sent)"
-            pendingSendNotice = nil
-        }
-        var state: OverlayState = result.outcome.landedInTarget ? .success : .cancelled
-        var seconds = result.outcome.landedInTarget ? 1.6 : 2.4
-        // 加工那一步的话攒到这里一起说 —— 单独 flash 会被粘贴消息秒盖。
-        if let notice = pendingProcessingNotice {
-            message += " · \(notice.text)"
-            if notice.isProblem {
-                state = .error
-                seconds = 3.4
-            }
-            pendingProcessingNotice = nil
-        }
-        flash(state, message, seconds: seconds)
+        flash(.pasted(result.outcome, appName: appName, sending: pendingSend, remark: pendingProcessingNotice))
+        pendingSend = nil
+        pendingProcessingNotice = nil
         guard result.outcome.needsAccessibilityPrompt else { return }
         promptForAccessibilityOnce()
     }
@@ -1781,12 +1955,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                          : recorder.takeDurationSeconds)
         guard whole != lastHoldNotchSecond else { return }
         lastHoldNotchSecond = whole
-        // ⚠️ 切换录音的前缀必须在这里也带上。这个函数 30 Hz 在跑，
-        // `beginToggle()` 写的那行会在第一拍就被它盖掉。
-        let time = String(format: "%02d:%02d", whole / 60, whole % 60)
-        notch.show(state: .recording,
-                   message: faceOwnsRecorder ? "在听 \(time)" : toggleOwnsRecorder ? "录音 \(time)" : time,
-                   compact: true)
+        notch.show(state: .recording, trailing: OverlayNotice.clock(whole))
     }
 
     private func stopLevelTicker() {
@@ -1795,17 +1964,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.setLevel(0)
     }
 
-    private func flash(_ state: OverlayState, _ message: String, seconds: Double) {
+    private func flash(_ notice: OverlayNotice) {
         hideTimer?.invalidate()
-        notch.show(state: state, message: message)
-        hideTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
+        notch.show(notice)
+        hideTimer = Timer.scheduledTimer(withTimeInterval: notice.seconds, repeats: false) { _ in
             Task { @MainActor in AppDelegate.shared?.notch.hide() }
         }
     }
 
     // MARK: - 引导窗口
 
-    private func showOnboarding() {
+    private func showOnboarding(step: OnboardingView.Step = .permissions) {
         permissions.refresh()
 
         if let window = onboardingWindow {
@@ -1814,17 +1983,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        let root = OnboardingView(permissions: permissions) { [weak self] in
+        let root = OnboardingView(step: step, model: hubModel, notch: notch.model) { [weak self] in
             self?.finishOnboarding()
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 560),
+            contentRect: NSRect(origin: .zero, size: OnboardingView.size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = "落音 Inkfall"
+        window.title = "Inkfall"
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: root)
+        let host = NSHostingView(rootView: root)
+        // 不许内容反过来撑窗口：标题栏那一截会在底下多出一条空白。
+        host.sizingOptions = []
+        window.contentView = host
+        window.setContentSize(OnboardingView.size)
         window.center()
 
         onboardingWindow = window
@@ -1896,6 +2070,20 @@ final class SettingsStore {
     /// 把那些临时值连同整份配置一起写进用户的 settings.json。
     /// 于是「跑了一遍自测」变成了「替用户改了一堆设置」。
     var readOnly = false
+
+    /// 改过的键。原子写：写一半断电也不会留下半个文件。
+    func saveShortcuts() {
+        guard !readOnly else { return }
+        let dir = Self.directory(Self.nativeBundleID)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            try encoder.encode(shortcuts).write(to: dir.appendingPathComponent("shortcuts.json"), options: .atomic)
+        } catch {
+            Log.write("hotkey: 快捷键没存上 \(error)")
+        }
+    }
 
     func save() {
         guard !readOnly else { return }

@@ -20,12 +20,11 @@ public enum Permission: String, CaseIterable, Sendable {
         }
     }
 
+    /// 用来做什么；没给之前会怎样。
     public var why: String {
         switch self {
-        case .accessibility:
-            return "监听全局快捷键，并把转写结果粘贴到你正在用的窗口。没有它，热键和粘贴都无法工作。"
-        case .microphone:
-            return "录制你说的话。音频只在转写时离开这台机器。"
+        case .accessibility: return "用来听到快捷键，并把文字粘回去。没给之前，按键没有反应，文字只能放进剪贴板。"
+        case .microphone: return "录你说的话。用本机转写时，声音不离开这台 Mac。"
         }
     }
 
@@ -49,6 +48,11 @@ public final class PermissionCoordinator {
     public private(set) var granted: [Permission: Bool] = [:]
 
     private var pollTimer: Timer?
+    /// 引导和设置窗都可能在看，都不看了才停。
+    private var watchers = 0
+
+    /// 取证用：假装这几项没给，看缺权限时的样子。
+    var pretendMissing: Set<Permission> = [] { didSet { refresh() } }
 
     public init() {
         refresh()
@@ -62,10 +66,12 @@ public final class PermissionCoordinator {
     }
 
     public func refresh() {
-        granted = [
+        var now: [Permission: Bool] = [
             .accessibility: AXIsProcessTrusted(),
             .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
         ]
+        for p in pretendMissing { now[p] = false }
+        if now != granted { granted = now }
     }
 
     /// 请求授权。辅助功能只能「提示 + 打开设置面板」，
@@ -81,10 +87,17 @@ public final class PermissionCoordinator {
             _ = AXIsProcessTrustedWithOptions(options)
             openSettings(p)
         case .microphone:
+            // 系统只问一次。拒绝过以后再请求是空操作，只能带用户去系统设置。
+            guard canAskForMicrophone else { return openSettings(p) }
             AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
                 Task { @MainActor in self?.refresh() }
             }
         }
+    }
+
+    /// 麦克风还没问过，点一下系统就会弹窗。
+    public var canAskForMicrophone: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
     }
 
     public func openSettings(_ p: Permission) {
@@ -94,6 +107,8 @@ public final class PermissionCoordinator {
     /// 用户是去系统设置里授权的，回来时没有任何通知 —— 只能轮询。
     /// 与现有实现同频：每 2 秒一次。
     public func startPolling() {
+        watchers += 1
+        refresh()
         guard pollTimer == nil else { return }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -101,6 +116,8 @@ public final class PermissionCoordinator {
     }
 
     public func stopPolling() {
+        watchers = max(0, watchers - 1)
+        guard watchers == 0 else { return }
         pollTimer?.invalidate()
         pollTimer = nil
     }

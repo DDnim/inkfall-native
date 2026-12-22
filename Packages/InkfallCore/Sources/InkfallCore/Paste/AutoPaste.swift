@@ -163,24 +163,4 @@ public enum AutoPaste {
         guard appendNewline, !trimmed.isEmpty else { return trimmed }
         return trimmed + "\n"
     }
-
-    /// 给用户看的那一句。降级时必须说清楚**文字去哪儿了**，
-    /// 否则用户以为这一段丢了 —— 其实它就在剪贴板上。
-    public static func message(_ outcome: PasteOutcome, appName: String?) -> String {
-        switch outcome {
-        case .inserted, .insertedRefocus:
-            return appName.map { "已粘回 \($0)" } ?? "已粘贴"
-        case .noTarget, .disabled:
-            return "已复制到剪贴板"
-        case .targetClosed:
-            // 有名字时空一格（"Xcode 已退出"），没名字时不空（"目标已退出"）。
-            return (appName.map { "\($0) " } ?? "目标") + "已退出 · 已复制到剪贴板"
-        case .accessibilityDenied:
-            return "未授权辅助功能 · 已复制到剪贴板"
-        case .failedCopied:
-            return "粘贴失败 · 已复制到剪贴板"
-        case .nothingToPaste:
-            return "没听清"
-        }
-    }
 }

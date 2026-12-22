@@ -94,7 +94,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**190 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**214 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证
@@ -110,7 +110,7 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | 参数 | 验什么 |
 |------|--------|
 | `--hotkey-selftest` | 合成右 ⌥ 按住 → tap → 匹配器 → 录音 |
-| `--toggle-selftest` | 合成 ⌥Space 两次：按一下起录、松开 ⌥ 不误停、再按一下停 |
+| `--toggle-selftest` | 合成右 ⌥ Space 两次：按一下起录、松开 ⌥ 不误停、再按一下停 |
 | `--record-test N` | 真录 N 秒，落 WAV，打出提交裁决 |
 | `--transcribe-test <wav>` | 本地转写连跑三遍，验结果稳定 |
 | `--cloud-transcribe-test <wav> [--mode …]` | 云端转写：key、地址、multipart、解析、降级 |
@@ -119,6 +119,10 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--process-test [文本]` | 九个预设的提示词 + 真发一次加工请求；`--preset <名>` 可覆盖 |
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
+| `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |
+| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--no-permissions` |
+| `--notch-shot <目录>` | 刘海的每种状态各画一张（有刘海、没刘海） |
+| `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` |
 | `--menu-dump` | 托盘菜单的实际结构 |
 
 ---

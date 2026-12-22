@@ -28,6 +28,7 @@ final class HotkeyMonitor: @unchecked Sendable {
     private var thread: Thread?
     private var watchdog: DispatchSourceTimer?
     private var stopping = false
+    private var suspended = false
 
     /// 诊断计数：tap 被禁用后恢复了多少次，分别由谁救回来的。
     private(set) var recoveriesByNotification = 0
@@ -78,6 +79,14 @@ final class HotkeyMonitor: @unchecked Sendable {
     /// 换绑快捷键。同样清空按键状态：改绑那一瞬间的 key-up 属于旧配置。
     func update(shortcuts: ShortcutsConfig) {
         lock.withLock { matcher.shortcuts = shortcuts }
+    }
+
+    /// 用户正在设置里按新的键：这时候什么都不匹配、什么都不吞，不然按一下右 ⌥ 就开始录音。
+    func suspend(_ on: Bool) {
+        lock.withLock {
+            suspended = on
+            matcher.resetMatches()
+        }
     }
 
     var isEnabled: Bool {
@@ -150,9 +159,10 @@ final class HotkeyMonitor: @unchecked Sendable {
         let flags = event.flags.rawValue
         let now = CFAbsoluteTimeGetCurrent()
 
-        let result = lock.withLock {
-            matcher.handle(type: UInt32(type.rawValue), keycode: keycode,
-                           flags: flags, now: now)
+        let result: (events: [HotkeyEvent], suppress: Bool) = lock.withLock {
+            guard !suspended else { return ([], false) }
+            return matcher.handle(type: UInt32(type.rawValue), keycode: keycode,
+                                  flags: flags, now: now)
         }
 
         if !result.events.isEmpty {

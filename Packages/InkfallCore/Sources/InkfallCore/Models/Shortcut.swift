@@ -8,6 +8,19 @@ public struct ShortcutKey: Codable, Sendable, Hashable {
         self.keycode = keycode
         self.label = label
     }
+
+    /// 修饰键的符号；普通键是 nil。左右只有 ⌥ 分得开（见 `Shortcut.normalize`）。
+    static func symbol(_ keycode: UInt16) -> String? {
+        switch Shortcut.normalize(keycode) {
+        case 61: return "右 ⌥"
+        case 58: return "⌥"
+        case 55: return "⌘"
+        case 56: return "⇧"
+        case 59: return "⌃"
+        case 63: return "Fn"
+        default: return nil
+        }
+    }
 }
 
 public struct Shortcut: Codable, Sendable, Hashable {
@@ -41,6 +54,12 @@ public struct Shortcut: Codable, Sendable, Hashable {
     public var displayLabel: String {
         keys.isEmpty ? "" : keys.map(\.label).joined(separator: " + ")
     }
+
+    /// 界面上一个个键帽上的字：`右 ⌥`、`Space`。
+    public var caps: [String] { keys.map { ShortcutKey.symbol($0.keycode) ?? $0.label } }
+
+    /// 一行里写得下的样子：`右 ⌥ Space`。
+    public var compactLabel: String { caps.joined(separator: " ") }
 }
 
 /// macOS 上 Fn / Globe 键的 keycode。中和掉系统默认的「按 Globe 切输入法」

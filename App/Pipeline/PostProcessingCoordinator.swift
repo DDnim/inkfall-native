@@ -38,7 +38,7 @@ final class PostProcessingCoordinator {
 
     /// 跑一次加工。**不加工**的分支也从这里走 —— 调用方不需要知道有几种情况。
     ///
-    /// - `onRemoteStart`: 真要发出去时才回调（刘海显示「加工中」）。
+    /// - `onRemoteStart`: 真要发出去时才回调（刘海显示「整理」）。
     func process(_ transcript: String,
                  settings: AppSettings,
                  durationMs: UInt64,
@@ -59,7 +59,7 @@ final class PostProcessingCoordinator {
                 return customPromptMissing(transcript)
             }
             guard let key = await keys.resolve(provider) else {
-                return notConfigured(transcript, what: "\(provider.label) 的 API key",
+                return notConfigured(transcript, what: " \(provider.label) 的 key",
                                      id: provider.rawValue)
             }
             onRemoteStart?(preset)
@@ -100,7 +100,7 @@ final class PostProcessingCoordinator {
             // 回落到转写原文并保持 Done）。区别只在提示说什么。
             return Outcome(text: BasicPolisher.polish(transcript),
                            route: "basic(fallback)",
-                           notice: eligible ? "加工没跑通，已用本地整理" : failure.message,
+                           notice: eligible ? "\(label.prefix { $0 != "/" }) 没连上，用基础整理的" : failure.message,
                            isProblem: !eligible)
         }
     }
@@ -117,16 +117,16 @@ final class PostProcessingCoordinator {
 
     private func customPromptMissing(_ transcript: String) -> Outcome {
         Outcome(text: BasicPolisher.polish(transcript), route: "basic(no-prompt)",
-                notice: "自定义 prompt 是空的", isProblem: true)
+                notice: "自定义的要求还没写，用基础整理的", isProblem: true)
     }
 
     /// 没配 key：**静默降级到本地润色**，只在这次运行里提醒一次。
     /// 每一句话都弹一次「你没配 key」，比不提醒还让人想砸键盘。
     private func notConfigured(_ transcript: String, what: String, id: String) -> Outcome {
         let first = missingKeyAnnounced.insert(id).inserted
-        Log.write("process: 缺少 \(what)，回落本地整理")
+        Log.write("process: 缺少\(what)，回落本地整理")
         return Outcome(text: BasicPolisher.polish(transcript),
                        route: "basic(no-key)",
-                       notice: first ? "还没配\(what) · 先用本地整理" : nil)
+                       notice: first ? "还没配\(what)，用基础整理的" : nil)
     }
 }

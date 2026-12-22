@@ -114,10 +114,9 @@ final class APIKeyStore {
         environmentKey(provider) != nil || cache[provider] != nil
     }
 
-    /// 界面用的遮罩显示。没有就是 nil。
-    func maskedKey(_ provider: CloudProvider) -> String? {
-        guard let key = environmentKey(provider) ?? cache[provider] else { return nil }
-        return APIKeyNormalization.masked(key)
+    /// 问过了，确实没有。还没问到的时候是 false，免得界面先黄一下。
+    func isMissing(_ provider: CloudProvider) -> Bool {
+        probed.contains(provider) && !isConfigured(provider)
     }
 
     /// key 是环境变量给的（那就不该让用户在设置页里「删除」）。

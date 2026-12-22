@@ -53,6 +53,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var selectedGeminiModel = "gemini-3.1-flash-lite-preview"
     public var selectedCohereModel = "cohere-transcribe-2.0"
     public var selectedLocalModelId = "whisper-tiny"
+    /// 引导里先用小模型，这一个在后台下，下好就换上；空串 = 没有在等的。
+    /// 存盘是因为 1.5 GB 很可能要跨过一次退出才下得完。
+    public var pendingLocalModelId = ""
     public var transcriptionLanguageMode: TranscriptionLanguageMode = .fixed
     public var fixedTranscriptionLanguage: TranscriptionLanguage = .zh
     public var preferredTranscriptionLanguages: [TranscriptionLanguage] = [.zh, .en, .ja]
@@ -120,6 +123,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case autoPasteEnabled
         case transcriptionMode, openAiProviderEnabled, groqProviderEnabled, geminiProviderEnabled
         case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedCohereModel, selectedLocalModelId
+        case pendingLocalModelId
         case transcriptionLanguageMode, fixedTranscriptionLanguage, preferredTranscriptionLanguages
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
@@ -155,6 +159,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         selectedGeminiModel = f(.selectedGeminiModel, selectedGeminiModel)
         selectedCohereModel = f(.selectedCohereModel, selectedCohereModel)
         selectedLocalModelId = f(.selectedLocalModelId, selectedLocalModelId)
+        pendingLocalModelId = f(.pendingLocalModelId, pendingLocalModelId)
         transcriptionLanguageMode = f(.transcriptionLanguageMode, transcriptionLanguageMode)
         fixedTranscriptionLanguage = f(.fixedTranscriptionLanguage, fixedTranscriptionLanguage)
         preferredTranscriptionLanguages = f(.preferredTranscriptionLanguages,
@@ -223,6 +228,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         // 迁移而不是清零：原生版换了推理运行时，模型 id 表也跟着变了，
         // 直接回落默认会把用户选过的档位悄悄降级。
         selectedLocalModelId = LocalModels.migrate(id: selectedLocalModelId)
+        if LocalModels.definition(id: pendingLocalModelId) == nil || pendingLocalModelId == selectedLocalModelId {
+            pendingLocalModelId = ""
+        }
         processingMemoryContext = String(processingMemoryContext.prefix(8000))
         faceLeaveSeconds = min(max(faceLeaveSeconds, 0.5), 10)
         facePauseSeconds = min(max(facePauseSeconds, 0), 10)

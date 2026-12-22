@@ -20,6 +20,8 @@ public enum HotkeyMask {
     ///
     /// ⚠️ 但**自愈对账时不能用它** —— 跨键盘不可信（见 `selfHealStaleKeys`）。
     public static let rightOptionDevice: UInt64 = 0x40
+    /// 只有**左** Option 按下时才置位的设备相关位。
+    public static let leftOptionDevice: UInt64 = 0x20
 }
 
 public enum Keycode {

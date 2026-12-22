@@ -127,28 +127,6 @@ final class AutoPasteTests: XCTestCase {
         }
     }
 
-    /// 每条降级都要说清楚**去哪儿找那段文字**。
-    func testEveryOutcomeTellsTheUserWhereTheTextWent() {
-        XCTAssertEqual(AutoPaste.message(.inserted, appName: "Xcode"), "已粘回 Xcode")
-        XCTAssertEqual(AutoPaste.message(.insertedRefocus, appName: "Xcode"), "已粘回 Xcode")
-        XCTAssertEqual(AutoPaste.message(.noTarget, appName: nil), "已复制到剪贴板")
-        XCTAssertEqual(AutoPaste.message(.disabled, appName: "Xcode"), "已复制到剪贴板")
-        XCTAssertEqual(AutoPaste.message(.targetClosed, appName: "Xcode"),
-                       "Xcode 已退出 · 已复制到剪贴板")
-        XCTAssertEqual(AutoPaste.message(.accessibilityDenied, appName: "Xcode"),
-                       "未授权辅助功能 · 已复制到剪贴板")
-        XCTAssertEqual(AutoPaste.message(.failedCopied, appName: "Xcode"),
-                       "粘贴失败 · 已复制到剪贴板")
-        XCTAssertEqual(AutoPaste.message(.nothingToPaste, appName: nil), "没听清")
-    }
-
-    /// 目标名字丢了也不能把「已粘回 」这种半截话给用户看。
-    func testInsertedWithoutAnAppNameStillReadsCleanly() {
-        XCTAssertEqual(AutoPaste.message(.inserted, appName: nil), "已粘贴")
-        XCTAssertEqual(AutoPaste.message(.targetClosed, appName: nil),
-                       "目标已退出 · 已复制到剪贴板")
-    }
-
     // MARK: - 文本组装
 
     func testComposeTrimsAndOptionallyEndsTheLine() {

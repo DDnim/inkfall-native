@@ -111,6 +111,13 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 - 验证：`--head-test`（只读 AirPods，用 `open` 起）；`--speech-check <wav>`、`--listen-test <wav>`（不要权限）；`--face-test <wav>`（要辅助功能，会占用前台约 13 秒，用 `open` 起）；
   `--page-shot facing <png>` 把设置页画成图。
 
+## 界面
+
+- 定稿的样子与理由在 vault 的 `Wiki/Inkfall 界面设计.md`。颜色只用 `InkTheme` 的 `Ink` / `NotchInk`，控件用 `InkControls`。
+- 设置窗左边每一步的值与「坏了没有」由 `SettingsStatus.of` 决定，刘海说的话由 `OverlayNotice` 决定，都有单测；别在视图里另写。
+- 改了界面先用 `--page-shot` / `--notch-shot` 画出来看。窗口不在最前时，开关和滑杆是灰的，这是 macOS 的样子。
+- 改键（`ShortcutCapture`）时全局快捷键是停着的，任何离开的路都要恢复它：`--rebind-test`。
+
 ## 验证
 
 - 纯逻辑改动：`swift test` 必须全绿。

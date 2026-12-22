@@ -59,6 +59,8 @@ final class ModelCatalog {
     /// 必须把旧的卸掉再预热新的 —— 否则 1.5 GB 的 turbo 会和新模型一起赖在内存里。
     func select(_ id: String) {
         guard id != selectedID, LocalModels.definition(id: id) != nil else { return }
+        // 自己挑了别的，后台下好的那个就不要再抢回来。
+        store.settings.pendingLocalModelId = ""
         store.settings.selectedLocalModelId = id
         store.save()
         Log.write("model: 切换到 \(id)")
@@ -70,6 +72,29 @@ final class ModelCatalog {
                   LocalTranscriber.isDownloaded(model) else { return }
             await transcriber.prewarm(modelID: id)
         }
+    }
+
+    /// 引导里选了「在这台 Mac 上」：先下小模型马上能用，大的在后台下，下好再换上。
+    static let starter = "whisper-tiny", full = "whisper-turbo"
+
+    func setUpLocal() {
+        guard selected?.downloaded != true else { return }
+        if entries.first(where: { $0.id == Self.full })?.downloaded == true { return select(Self.full) }
+        select(Self.starter)
+        store.settings.pendingLocalModelId = Self.full
+        store.save()
+        if entries.first(where: { $0.id == Self.starter })?.downloaded == true {
+            download(Self.full)
+        } else {
+            download(Self.starter)
+        }
+    }
+
+    /// 上次没下完就退出了：接着下。已经在的文件不会重下。
+    func resumePending() {
+        let id = store.settings.pendingLocalModelId
+        guard !id.isEmpty else { return }
+        download(selected?.downloaded == true ? id : selectedID)
     }
 
     func download(_ id: String) {
@@ -120,5 +145,8 @@ final class ModelCatalog {
             entries[index].progress = nil
         }
         refresh()
+        let pending = store.settings.pendingLocalModelId
+        guard error == nil, !pending.isEmpty else { return }
+        id == pending ? select(pending) : download(pending)
     }
 }

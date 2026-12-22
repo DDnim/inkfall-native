@@ -125,14 +125,14 @@ public enum AutoSend {
         return after != before && !after.isEmpty ? .send : .textMissing
     }
 
-    /// 没发出去时跟在「已粘回 X」后面的那半句。
-    public static func notice(_ decision: Decision) -> String? {
+    /// 该发却没发的原因；发了、或者本来就没打算发，都是 nil。
+    public static func whyNot(_ decision: Decision) -> String? {
         switch decision {
-        case .send: return "已发送"
-        case .off, .notInPlace: return nil
-        case .typed: return "你在操作，没有发送"
-        case .unreadable: return "读不到输入框，没有发送"
-        case .textMissing: return "没确认到文字，没有发送"
+        case .send, .off: return nil
+        case .notInPlace: return "那个窗口不在最前面了"
+        case .typed: return "你动了键盘或鼠标"
+        case .unreadable: return "看不到输入框"
+        case .textMissing: return "没看到文字进去"
         }
     }
 }

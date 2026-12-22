@@ -1,17 +1,18 @@
 import CoreGraphics
 import Foundation
 
-/// 刘海岛（墨锭）的可见状态。
+/// 刘海岛（墨锭）的可见状态。每一种都有自己的**形状**，不只靠颜色分。
 public enum OverlayState: String, Sendable, CaseIterable {
-    case idle
+    /// 开着麦克风等用户开口（面向说话）。
+    case waiting
     case recording
     case transcribing
     case processing
     case success
+    /// 没录上、没粘回去：不是故障，但用户要知道。
     case cancelled
+    /// 要用户去处理的事。
     case error
-    /// 落笔已暂停：与录音 pill 同尺寸，靠灰化与冻结的计时区分。
-    case notePaused
 }
 
 public struct CapsuleSize: Sendable, Equatable {
@@ -29,37 +30,27 @@ public struct CapsuleSize: Sendable, Equatable {
 /// 永久 click-through，多出来的透明区域挡不住任何东西 —— 「先长大窗口再展开、
 /// 先收缩再缩小窗口」这套编排因此免费。
 ///
-/// 宽度贴住刘海两翼（无刘海屏用固定宽），高度跟状态走：录音/转写/结果
-/// 掉成 pill，紧凑胶囊只排一行。
+/// 平时只向两侧变宽，高度就是刘海的高度，不挡任何东西；
+/// **有话要告诉人时**才往下展开一到三行。
 public enum OverlayGeometry {
 
-    /// 刘海两侧各一块，放状态点 / 锁 / 标记。
-    /// 44 → 胶囊 184 + 2×44 = 272pt，也就是融合柱的宽度。
-    public static let notchWingWidth: Double = 44
+    /// 刘海两侧各一块：左边状态图形，右边计时或「转写」「整理」。
+    /// 184 + 2×56 = 296。
+    public static let notchWingWidth: Double = 56
     /// 刘海 MacBook 面板的摄像头区宽度。
     ///
     /// Tauri 版只能硬编码这个值（`NSScreen.auxiliaryTopLeftArea` 是 Swift-only
-    /// API，Rust 读不到）。**原生版可以读真值** —— 见 `Screen.notchWidth`，
+    /// API，Rust 读不到）。**原生版可以读真值** —— 见 `ScreenInfo.notchWidth`，
     /// 这里的常量只作为读不到时的回落。
     public static let estimatedNotchWidth: Double = 184
-    /// 无刘海屏的回落宽度。
-    public static let overlayWidth: Double = 320
-    /// pill 在刘海带之下的内容高。
-    public static let contentHeight: Double = 60
-    /// 无刘海屏的合成带高。
-    public static let bandHeight: Double = 32
-    /// 落笔胶囊在带之下预留给 hover 条的空间（30pt 的条 + 8pt 余量）。
-    /// 只在鼠标真的停上来时才撑到这个高度 —— 平时那条不在，
-    /// 白留 8pt 就是白占屏幕顶部。
-    public static let noteHoverStripSpan: Double = 38
-    /// 紧凑胶囊在带之下的内容高。
-    ///
-    /// 比普通状态的 `contentHeight`(60) 矮一半：普通状态排两行
-    /// （「正在录音」+ 副行文案），紧凑胶囊只排一行 —— 胶囊亮着本身
-    /// 就代表在录音，再写一遍「正在录音」是白占高度。
-    /// 录音期间（按住说话与落笔）都用它；转写/加工/结果那些状态仍排两行，
-    /// 因为那时标题（「正在转写」）是真信息。
-    public static let compactContentHeight: Double = 30
+
+    /// 无刘海屏：一小条就够，有话说时才和有刘海的一样宽。
+    public static let flatWidth: Double = 150
+    public static let flatBandHeight: Double = 28
+
+    /// 第一行话占的高度（含上下留白），之后每多一行加一行。
+    public static let firstLineHeight: Double = 32
+    public static let detailLineHeight: Double = 18
 
     /// 画布：永不改变。宽度留足余量 —— 真实刘海宽度是运行时读的，
     /// 胶囊可能比估算值宽。
@@ -70,42 +61,47 @@ public enum OverlayGeometry {
         canvasContentHeight + topInset
     }
 
-    /// 某个状态该画多大的胶囊。
+    /// 状态带的高度：有刘海就是刘海的高度。
+    public static func bandHeight(topInset: Double) -> Double {
+        topInset > 0 ? topInset : flatBandHeight
+    }
+
+    /// 收起时的大小。有刘海就和刘海一样大，所以看不出来；没有刘海就什么都没有。
+    public static func closed(topInset: Double, notchWidth: Double) -> CapsuleSize {
+        hasNotch(topInset, notchWidth) ? CapsuleSize(width: notchWidth, height: topInset)
+                                       : CapsuleSize(width: flatWidth, height: 0)
+    }
+
+    /// 展开时的大小。
     ///
     /// - Parameters:
     ///   - topInset: 屏幕顶部安全区（刘海高度）；无刘海屏为 0。
     ///   - notchWidth: 硬件刘海宽度；无刘海屏为 0。
-    ///   - compact: 紧凑胶囊（只排一行，用于录音中）。
-    ///   - hoverStrip: 正在展开 hover 条（只对紧凑胶囊有意义）。
-    public static func capsule(state: OverlayState,
-                               topInset: Double,
-                               notchWidth: Double,
-                               compact: Bool = false,
-                               hoverStrip: Bool = false) -> CapsuleSize {
-        let hasNotch = topInset > 0 && notchWidth > 0
-        let width = hasNotch ? notchWidth + 2 * notchWingWidth : overlayWidth
-        var size = CapsuleSize(width: width, height: contentHeight + topInset)
-
-        // 紧凑胶囊：只排一行（计时），所以比普通状态矮一截。
-        // 鼠标停上来时那一行换成 hover 条（[切段][暂停/继续][停止]），
-        // 要撑到 `noteHoverStripSpan` 才放得下，否则条的下半截会被裁掉。
-        if compact {
-            let content = hoverStrip ? noteHoverStripSpan : compactContentHeight
-            size = CapsuleSize(width: size.width, height: content + topInset)
+    ///   - line: 要说的那句话；没有就不往下展开。
+    ///   - detail: 跟在下面的小字。
+    public static func open(topInset: Double, notchWidth: Double,
+                            line: String? = nil, detail: String? = nil) -> CapsuleSize {
+        let band = bandHeight(topInset: topInset)
+        let wide = (hasNotch(topInset, notchWidth) ? notchWidth : estimatedNotchWidth) + 2 * notchWingWidth
+        guard line != nil else {
+            return CapsuleSize(width: hasNotch(topInset, notchWidth) ? wide : flatWidth, height: band)
         }
-        return size
+        return CapsuleSize(width: wide, height: band + firstLineHeight
+                           + Double(detailLines(detail, width: wide)) * detailLineHeight)
     }
 
-    /// 胶囊在画布里的位置：**贴顶居中**。
-    ///
-    /// 悬停命中判的是这个矩形，不是整块画布 —— 画布 520×168 里绝大部分是
-    /// 透明的，拿它当热区会让鼠标一飘到屏幕顶端就触发。
-    ///
-    /// - Parameter canvas: overlay 窗口在屏幕坐标里的 frame（Cocoa 左下原点）。
-    public static func capsuleRect(canvas: CGRect, capsule: CapsuleSize) -> CGRect {
-        CGRect(x: canvas.midX - capsule.width / 2,
-               y: canvas.maxY - capsule.height,
-               width: capsule.width,
-               height: capsule.height)
+    /// 小字要占几行（最多两行）。错误原因常常一行放不下，而它正是用户要看的那句。
+    public static func detailLines(_ detail: String?, width: Double) -> Int {
+        guard let detail, !detail.isEmpty else { return 0 }
+        // 12pt 的汉字 12 宽，拉丁字母约 7。估宽一点：多留一行好过截掉半句。
+        let units = detail.unicodeScalars.reduce(0.0) { $0 + ($1.value >= 0x2E80 ? 12 : 7) }
+        return units > width - 2 * textMargin ? 2 : 1
+    }
+
+    /// 文字离胶囊边的距离。
+    public static let textMargin: Double = 14
+
+    private static func hasNotch(_ topInset: Double, _ notchWidth: Double) -> Bool {
+        topInset > 0 && notchWidth > 0
     }
 }

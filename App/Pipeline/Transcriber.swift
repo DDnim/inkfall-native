@@ -27,7 +27,7 @@ final class Transcriber: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .missingKey(let provider): return "还没配 \(provider.label) 的 API key"
+            case .missingKey(let provider): return "还没配 \(provider.label) 的 key"
             case .cloud(let message): return message
             }
         }
@@ -37,19 +37,6 @@ final class Transcriber: Sendable {
 
     init(local: LocalTranscriber) {
         self.local = local
-    }
-
-    /// 刘海上「谁在转写」的名字：`Groq` / `Whisper Large v3 Turbo`。
-    static func label(for settings: AppSettings) -> String {
-        switch settings.transcriptionMode {
-        case .local:
-            let id = settings.selectedLocalModelId
-            return LocalModels.definition(id: id)?.name ?? id
-        case .openai: return "OpenAI"
-        case .groq: return "Groq"
-        case .gemini: return "Gemini"
-        case .cohere: return "Cohere"
-        }
     }
 
     /// 选中的本地模型下没下载 —— 这是降级能不能走的前提。
@@ -86,7 +73,7 @@ final class Transcriber: Sendable {
             Log.write("transcribe: \(Self.short(error))，回落本地模型")
             let result = try await local.transcribe(request)
             return Outcome(result: result, route: "local(no-key)/\(request.modelID)",
-                           notice: "\(Self.short(error)) · 先用本地模型")
+                           notice: "\(Self.short(error))，用本机转写的")
         }
 
         let instruction = TranscriptionAPI.geminiLanguageInstruction(policy: policy,
@@ -121,7 +108,7 @@ final class Transcriber: Sendable {
             Log.write("transcribe: \(route.label) 失败（\(failure.kind)）\(failure.message)，回落本地模型")
             let result = try await local.transcribe(request)
             return Outcome(result: result, route: "local(fallback)/\(request.modelID)",
-                           notice: "\(route.label) 没连上，已用本地模型")
+                           notice: "\(route.label) 没连上，用本机转写的")
         }
     }
 
