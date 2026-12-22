@@ -38,12 +38,14 @@ public enum TextGenerationAPI {
                 withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? model
             return URL(string:
                 "https://generativelanguage.googleapis.com/v1beta/models/\(escaped):generateContent")
+        case .cohere:
+            return nil   // 只接了转写
         }
     }
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq:
+        case .openai, .groq, .cohere:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .gemini:
             return ["x-goog-api-key": key, "Content-Type": "application/json"]
@@ -71,6 +73,8 @@ public enum TextGenerationAPI {
                 "contents": [["parts": [["text": "\(instructions)\n\n\(input)"]]]],
                 "generationConfig": ["temperature": temperature],
             ]
+        case .cohere:
+            return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
     }
@@ -82,6 +86,8 @@ public enum TextGenerationAPI {
             text = try parseResponsesAPI(data)
         case .gemini:
             text = try parseGemini(data)
+        case .cohere:
+            throw Failure.malformedResponse
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw Failure.emptyResult(provider) }
@@ -100,12 +106,12 @@ public enum TextGenerationAPI {
         return ""
     }
 
-    /// 服务端错误里给人看的那句话（`{"error":{"message":"API key not valid…"}}`）。
+    /// 服务端错误里给人看的那句话（`{"error":{"message":"API key not valid…"}}`，
+    /// Cohere 是顶层的 `{"message":"…"}`）。
     /// 取不到就是空串 —— 调用方再决定要不要把整个响应体截一段出来。
     public static func errorMessage(in data: Data) -> String {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let nested = object["error"] as? [String: Any],
-              let message = nested["message"] as? String else {
+              let message = (object["error"] as? [String: Any] ?? object)["message"] as? String else {
             return ""
         }
         return message.trimmingCharacters(in: .whitespacesAndNewlines)

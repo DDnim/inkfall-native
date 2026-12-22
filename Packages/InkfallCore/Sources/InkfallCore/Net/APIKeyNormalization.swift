@@ -32,7 +32,7 @@ public enum APIKeyNormalization {
                 throw Failure.groqFormat
             }
             return extracted
-        case .openai, .gemini:
+        case .openai, .gemini, .cohere:
             return removingBearerPrefix(trimmed)
         }
     }
@@ -44,6 +44,7 @@ public enum APIKeyNormalization {
         case .openai: return "INKFALL_OPENAI_API_KEY"
         case .groq: return "INKFALL_GROQ_API_KEY"
         case .gemini: return "INKFALL_GEMINI_API_KEY"
+        case .cohere: return "INKFALL_COHERE_API_KEY"
         }
     }
 

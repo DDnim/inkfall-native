@@ -2,8 +2,8 @@ import Foundation
 
 /// 云端转写请求的**拼装与解析**，不碰网络（spec/05 §1）。
 ///
-/// 三条云端路：OpenAI / Groq / Gemini。前两条是同一个 `audio/transcriptions`
-/// 形状的 multipart；
+/// 四条云端路：OpenAI / Groq / Cohere / Gemini。前三条是同一个
+/// `audio/transcriptions` 形状的 multipart（Cohere 的字段不同，见 `cohereForm`）；
 /// Gemini 没有转写端点，走 `generateContent` 把音频以 inline_data 塞进去。
 ///
 /// 真正发请求的那一层（`CloudTranscriber`）在 App 里；这里的每个字节
@@ -12,6 +12,8 @@ public enum TranscriptionAPI {
 
     /// 音频上限 25 MiB（OpenAI / Groq 的硬限制；spec/01 常数表）。
     public static let maxAudioBytes = 25 * 1024 * 1024
+    /// Cohere 写的是 25MB，按十进制算才不会踩线。
+    public static let cohereMaxAudioBytes = 25_000_000
     /// 单请求超时 45 s（spec/01 常数表）。
     public static let requestTimeout: TimeInterval = 45
     /// 转写的温度是 0（spec/05 §6.5）—— Gemini 那条路用。
@@ -19,6 +21,8 @@ public enum TranscriptionAPI {
 
     public static let openAIEndpoint = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
     public static let groqEndpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
+
+    public static let cohereEndpoint = URL(string: "https://api.cohere.com/v2/audio/transcriptions")!
 
     public enum Failure: LocalizedError, Equatable {
         case noAudio
@@ -42,6 +46,7 @@ public enum TranscriptionAPI {
         case openai(model: String, key: String)
         case groq(model: String, key: String)
         case gemini(model: String, key: String)
+        case cohere(model: String, key: String)
 
         /// 界面与日志里的名字。
         public var label: String {
@@ -49,12 +54,13 @@ public enum TranscriptionAPI {
             case .openai: return "OpenAI"
             case .groq: return "Groq"
             case .gemini: return "Gemini"
+            case .cohere: return "Cohere"
             }
         }
 
         public var model: String {
             switch self {
-            case .openai(let model, _), .groq(let model, _), .gemini(let model, _): return model
+            case .openai(let model, _), .groq(let model, _), .gemini(let model, _), .cohere(let model, _): return model
             }
         }
 
@@ -67,6 +73,7 @@ public enum TranscriptionAPI {
             case .openai: return .openai
             case .groq: return .groq
             case .gemini: return .gemini
+            case .cohere: return .cohere
             }
         }
     }
@@ -83,6 +90,9 @@ public enum TranscriptionAPI {
         case .gemini:
             return ProviderModels.gemini.contains(settings.selectedGeminiModel)
                 ? settings.selectedGeminiModel : "gemini-3.1-flash-lite-preview"
+        case .cohere:
+            return ProviderModels.cohereTranscription.contains(settings.selectedCohereModel)
+                ? settings.selectedCohereModel : "cohere-transcribe-2.0"
         case .local:
             return settings.selectedLocalModelId
         }
@@ -95,6 +105,9 @@ public enum TranscriptionAPI {
         case .openai: return model == "whisper-1"
         case .groq: return true
         case .gemini: return false
+        // Cohere 也收 verbose_json，但 `language` 只是把请求里的值原样还回来
+        // （要了 auto 就还 auto），对语言锁定没用。
+        case .cohere: return false
         }
     }
 
@@ -133,6 +146,9 @@ public enum TranscriptionAPI {
             return multipart(url: groqEndpoint, auth: ["Authorization": "Bearer \(key)"],
                              model: model, provider: .groq, audio: audio, language: language,
                              vocabulary: vocabulary, boundary: boundary)
+        case .cohere(let model, let key):
+            guard audio.data.count <= cohereMaxAudioBytes else { throw Failure.audioTooLarge }
+            return cohereForm(model: model, key: key, audio: audio, language: language, boundary: boundary)
         case .gemini(let model, let key):
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
                   let body = geminiBody(audio: audio, languageInstruction: languageInstruction) else {
@@ -161,6 +177,25 @@ public enum TranscriptionAPI {
         var headers = auth
         headers["Content-Type"] = form.contentType
         return Prepared(url: url, headers: headers, body: form.build())
+    }
+
+    /// Cohere 的字段与另外两家不同：
+    /// - `language` 必填，自动检测要明写 `auto`，省掉就是 400；
+    /// - 不收专有名词表（没有 `prompt`），专有名词只能靠 `VocabularyCorrector`；
+    /// - `transcript_mode=clean` 去掉「嗯」和重复，正是听写要的；
+    /// - ⚠️ 文件必须是**最后一个**字段。文档没写，WTome 接它的时候（v0.2.226）
+    ///   放在前面，收到的就是 400。
+    private static func cohereForm(model: String, key: String, audio: RecordedAudio,
+                                   language: String?, boundary: String) -> Prepared {
+        var form = MultipartForm(boundary: boundary)
+        form.addField("model", model)
+        form.addField("language", language ?? "auto")
+        form.addField("transcript_mode", "clean")
+        form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
+                     mimeType: audio.mimeType, data: audio.data)
+        return Prepared(url: cohereEndpoint,
+                        headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType],
+                        body: form.build())
     }
 
     /// 专有名词表 → Whisper 的 `prompt`。逗号分隔、去空白、去重。
@@ -230,7 +265,7 @@ public enum TranscriptionAPI {
 
     public static func parse(route: Route, data: Data) throws -> Parsed {
         switch route {
-        case .openai, .groq:
+        case .openai, .groq, .cohere:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = object["text"] as? String else {
                 throw Failure.malformedResponse

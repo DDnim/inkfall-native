@@ -1,7 +1,7 @@
 import Foundation
 import InkfallCore
 
-/// 三把云端 API key 的钥匙串读写。
+/// 云端 API key 的钥匙串读写。
 ///
 /// ⚠️ 走 `/usr/bin/security` CLI 而**不是** Security framework（spec/02 §7）。
 /// 原因不是偷懒：CLI 读老式 login keychain 不会弹「允许访问」对话框，而
@@ -20,6 +20,7 @@ enum KeychainStore {
         case .openai: return "openai_api_key"
         case .groq: return "groq_api_key"
         case .gemini: return "gemini_api_key"
+        case .cohere: return "cohere_api_key"
         }
     }
 

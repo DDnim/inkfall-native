@@ -87,6 +87,7 @@ public extension AppSettings {
         case .openai: return config?.openaiModel ?? selectedOpenAiPostProcessModel
         case .groq: return config?.groqModel ?? selectedGroqPostProcessModel
         case .gemini: return config?.geminiModel ?? selectedGeminiPostProcessModel
+        case .cohere: return ""   // 不做加工；`sanitize()` 不会让它留在这里
         }
     }
 }

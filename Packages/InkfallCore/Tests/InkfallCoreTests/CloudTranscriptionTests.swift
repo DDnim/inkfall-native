@@ -92,6 +92,43 @@ final class TranscriptionAPITests: XCTestCase {
         XCTAssertTrue(body.contains("Content-Disposition: form-data; name=\"prompt\"\r\n\r\n落音, Inkfall\r\n"))
     }
 
+    /// 语言必填、没有 prompt、文件在最后 —— 三条都是会直接 400 或白送的地方。
+    func testCohereRequestShape() throws {
+        let route = TranscriptionAPI.Route.cohere(model: "cohere-transcribe-2.0", key: "co-1")
+        let prepared = try TranscriptionAPI.prepare(route: route, audio: audio, language: nil,
+                                                    vocabulary: ["落音"], boundary: "B")
+        XCTAssertEqual(prepared.url.absoluteString, "https://api.cohere.com/v2/audio/transcriptions")
+        XCTAssertEqual(prepared.headers["Authorization"], "Bearer co-1")
+        XCTAssertEqual(String(decoding: prepared.body, as: UTF8.self),
+            "--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ncohere-transcribe-2.0\r\n"
+            + "--B\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nauto\r\n"
+            + "--B\r\nContent-Disposition: form-data; name=\"transcript_mode\"\r\n\r\nclean\r\n"
+            + "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"take.wav\"\r\n"
+            + "Content-Type: audio/wav\r\n\r\nRIFFxxxx\r\n--B--\r\n")
+        let fixed = try TranscriptionAPI.prepare(route: route, audio: audio, language: "zh", boundary: "B")
+        XCTAssertTrue(String(decoding: fixed.body, as: UTF8.self).contains("name=\"language\"\r\n\r\nzh\r\n"))
+        XCTAssertEqual(try TranscriptionAPI.parse(route: route, data: Data(#"{"text":" 你好 "}"#.utf8)),
+                       .init(text: "你好", language: nil))
+        XCTAssertEqual(TextGenerationAPI.errorMessage(in: Data(#"{"id":"x","message":"invalid api token"}"#.utf8)),
+                       "invalid api token")
+    }
+
+    /// Cohere 只做转写：加工留在用户原来选的那家，不会跟着切过去。
+    func testCohereKeepsThePostProcessingProvider() {
+        var s = defaults
+        s.transcriptionMode = .cohere
+        s.postProcessingProvider = .gemini
+        s.selectedCohereModel = "made-up"
+        s.sanitize()
+        XCTAssertEqual(s.postProcessingProvider, .gemini)
+        XCTAssertEqual(s.selectedCohereModel, "cohere-transcribe-2.0")
+        XCTAssertEqual(TranscriptionAPI.model(for: .cohere, settings: s), "cohere-transcribe-2.0")
+        XCTAssertEqual(s.activeCloudProviders, [.cohere, .gemini])
+        s.postProcessingProvider = .cohere
+        s.sanitize()
+        XCTAssertEqual(s.postProcessingProvider, .groq)
+    }
+
     func testGeminiRequestInlinesAudioAsBase64() throws {
         let policy = TranscriptionLanguagePolicy(mode: .auto, fixed: .zh, preferred: [])
         let instruction = TranscriptionAPI.geminiLanguageInstruction(policy: policy, requested: "zh")

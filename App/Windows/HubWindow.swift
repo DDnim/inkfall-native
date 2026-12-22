@@ -218,7 +218,7 @@ struct HubView: View {
     /// 两张卡下面跟着的那几行：云端要供应商 + 模型 + key，本地什么都不要。
     @ViewBuilder private var transcriptionSourceRows: some View {
         switch model.settings.transcriptionMode {
-        case .openai, .groq, .gemini:
+        case .openai, .groq, .gemini, .cohere:
             let provider = byokProvider ?? .groq
             HStack(spacing: 9) {
                 Text("供应商").font(.system(size: 12)).foregroundStyle(Ink.ink1)
@@ -234,12 +234,22 @@ struct HubView: View {
             .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
             transcriptionModelRow(provider)
             apiKeyRow(provider)
-            caption(provider == .gemini
-                    ? "Gemini 没有转写端点，音频作为 inline_data 走 generateContent；不报检测语言。"
-                    : "音频直接发给 \(provider.label)；专有名词表作为 prompt 一起送。"
-                      + "网络 / 5xx 时降级到本地模型，鉴权与配额问题会浮出来。")
+            caption(transcriptionCaption(provider))
         case .local:
             EmptyView()
+        }
+    }
+
+    private func transcriptionCaption(_ provider: CloudProvider) -> String {
+        switch provider {
+        case .gemini:
+            return "Gemini 没有转写端点，音频作为 inline_data 走 generateContent；不报检测语言。"
+        case .cohere:
+            return "音频直接发给 Cohere，会去掉「嗯」和重复的词；不收专有名词表，也不报检测语言。"
+                + "免费的 trial key 每分钟 20 次、每月 1000 次。"
+        case .openai, .groq:
+            return "音频直接发给 \(provider.label)；专有名词表作为 prompt 一起送。"
+                + "网络 / 5xx 时降级到本地模型，鉴权与配额问题会浮出来。"
         }
     }
 
@@ -259,6 +269,10 @@ struct HubView: View {
             options = ProviderModels.gemini
             selection = Binding(get: { model.settings.selectedGeminiModel },
                                 set: { model.settings.selectedGeminiModel = $0 })
+        case .cohere:
+            options = ProviderModels.cohereTranscription
+            selection = Binding(get: { model.settings.selectedCohereModel },
+                                set: { model.settings.selectedCohereModel = $0 })
         }
         return HStack(spacing: 9) {
             Text("转写模型").font(.system(size: 12)).foregroundStyle(Ink.ink1)
@@ -501,16 +515,16 @@ struct HubView: View {
         .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
     }
 
-    /// 加工供应商跟随转写供应商（本地转写例外，可以独立选）。
+    /// 加工供应商跟随转写供应商（本地和 Cohere 没法加工，可以独立选）。
     @ViewBuilder private var providerRow: some View {
-        if model.settings.transcriptionMode == .local {
+        if model.settings.transcriptionMode == .local || model.settings.transcriptionMode == .cohere {
             HStack(spacing: 9) {
                 Text("供应商").font(.system(size: 12)).foregroundStyle(Ink.ink1)
                 Spacer(minLength: 6)
                 Picker("", selection: Binding(
                     get: { model.settings.postProcessingProvider },
                     set: { model.settings.postProcessingProvider = $0 })) {
-                    ForEach(CloudProvider.allCases, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
                 }
                 .labelsHidden().controlSize(.small).frame(width: 150)
             }

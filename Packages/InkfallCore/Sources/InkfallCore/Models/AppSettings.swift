@@ -51,6 +51,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var selectedOpenAiModel = "gpt-4o-mini-transcribe"
     public var selectedGroqModel = "whisper-large-v3-turbo"
     public var selectedGeminiModel = "gemini-3.1-flash-lite-preview"
+    public var selectedCohereModel = "cohere-transcribe-2.0"
     public var selectedLocalModelId = "whisper-tiny"
     public var transcriptionLanguageMode: TranscriptionLanguageMode = .fixed
     public var fixedTranscriptionLanguage: TranscriptionLanguage = .zh
@@ -118,7 +119,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case insertNewlineBetweenSegments, focusEditorAfterInsert, pasteAppendNewline
         case autoPasteEnabled
         case transcriptionMode, openAiProviderEnabled, groqProviderEnabled, geminiProviderEnabled
-        case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedLocalModelId
+        case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedCohereModel, selectedLocalModelId
         case transcriptionLanguageMode, fixedTranscriptionLanguage, preferredTranscriptionLanguages
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
@@ -152,6 +153,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         selectedOpenAiModel = f(.selectedOpenAiModel, selectedOpenAiModel)
         selectedGroqModel = f(.selectedGroqModel, selectedGroqModel)
         selectedGeminiModel = f(.selectedGeminiModel, selectedGeminiModel)
+        selectedCohereModel = f(.selectedCohereModel, selectedCohereModel)
         selectedLocalModelId = f(.selectedLocalModelId, selectedLocalModelId)
         transcriptionLanguageMode = f(.transcriptionLanguageMode, transcriptionLanguageMode)
         fixedTranscriptionLanguage = f(.fixedTranscriptionLanguage, fixedTranscriptionLanguage)
@@ -209,6 +211,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         if !ProviderModels.gemini.contains(selectedGeminiModel) {
             selectedGeminiModel = "gemini-3.1-flash-lite-preview"
         }
+        if !ProviderModels.cohereTranscription.contains(selectedCohereModel) {
+            selectedCohereModel = "cohere-transcribe-2.0"
+        }
         if !ProviderModels.gemini.contains(selectedGeminiPostProcessModel) {
             selectedGeminiPostProcessModel = "gemini-3.1-flash-lite-preview"
         }
@@ -244,13 +249,14 @@ public struct AppSettings: Codable, Sendable, Equatable {
         }
 
         // 一个操作者驱动整条流水线：加工供应商跟随转写供应商。
-        // local 是例外 —— 它没法加工，所以保留独立选择。
+        // local 和 cohere 是例外 —— 它们没法加工，所以保留独立选择。
         switch transcriptionMode {
         case .openai: postProcessingProvider = .openai
         case .groq: postProcessingProvider = .groq
         case .gemini: postProcessingProvider = .gemini
-        case .local: break
+        case .cohere, .local: break
         }
+        if !CloudProvider.postProcessing.contains(postProcessingProvider) { postProcessingProvider = .groq }
     }
 
     /// 这份配置真正会调用的云供应商 —— 只碰（也只向 Keychain 索要）在用的

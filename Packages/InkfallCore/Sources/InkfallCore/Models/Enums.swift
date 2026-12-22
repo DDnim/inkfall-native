@@ -3,7 +3,7 @@ import Foundation
 // MARK: - 转写模式
 
 public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
-    case openai, groq, gemini, local
+    case openai, groq, gemini, cohere, local
 
     /// 自测时对应的云供应商；local 没有客户端 key 可测。
     public var cloudProviderForSelfTest: CloudProvider? {
@@ -11,6 +11,7 @@ public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
         case .openai: return .openai
         case .groq: return .groq
         case .gemini: return .gemini
+        case .cohere: return .cohere
         case .local: return nil
         }
     }
@@ -18,12 +19,18 @@ public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
 
 public enum CloudProvider: String, Codable, Sendable, CaseIterable {
     case openai, groq, gemini
+    /// 只做转写，不做加工（见 `postProcessing`）。
+    case cohere
+
+    /// 能做加工的那几家。
+    public static let postProcessing: [CloudProvider] = [.openai, .groq, .gemini]
 
     public var label: String {
         switch self {
         case .openai: return "OpenAI"
         case .groq: return "Groq"
         case .gemini: return "Gemini"
+        case .cohere: return "Cohere"
         }
     }
 
@@ -32,6 +39,7 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
         case .openai: return .openai
         case .groq: return .groq
         case .gemini: return .gemini
+        case .cohere: return .cohere
         }
     }
 }
@@ -238,4 +246,6 @@ public enum ProviderModels {
         "gemini-3-flash-preview",
         "gemini-3.1-flash-live-preview",
     ]
+    /// 只列 2.0 这一代：更早的型号不认 `language=auto` 和 `transcript_mode`。
+    public static let cohereTranscription = ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
 }

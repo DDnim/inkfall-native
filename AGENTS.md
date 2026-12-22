@@ -66,7 +66,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ## 转写（云端与本地）
 
 - 入口只有一个：`Transcriber`（App 侧）。两个手势都从它过，按
-  `transcriptionMode` 走 OpenAI / Groq / Gemini / 本地。**别在调用方
+  `transcriptionMode` 走 OpenAI / Groq / Gemini / Cohere / 本地（Cohere 只做转写，不做加工）。**别在调用方
   自己判模式** —— 降级提示、缺 key 的处理、日志格式又会长成三份。
 - 请求体与解析在 InkfallCore 的 `TranscriptionAPI` + `MultipartForm`（有单测，
   multipart 是**字节级**钉住的）；App 侧 `CloudTranscriber` 只管发出去与分类失败。

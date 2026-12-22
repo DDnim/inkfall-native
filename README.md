@@ -2,7 +2,7 @@
 
 落音 Inkfall 的 macOS 客户端 —— **原生 Swift / SwiftUI**。按住一个键说话，
 文字落回你刚才那个窗口。转写可以在本机跑（推理运行时编译进二进制，不需要
-另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini。转写完可以再过一遍模型**加工**（云端 API）。
+另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / Cohere（只做转写）。转写完可以再过一遍模型**加工**（云端 API）。
 
 这个仓库是 `inkfall-app`（Tauri 2 / Rust + WebView）的重写，目标是取代它。
 
