@@ -81,6 +81,22 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var customPostProcessingPrompt = ""
     public var processingMemoryContext = ""
 
+    // 面向说话（AirPods 的朝向当手势）
+    /// 默认关 —— 它不用按键就会开麦克风，必须是显式选择。
+    public var faceToTalkEnabled = false
+    /// 转开多少秒算离开。
+    public var faceLeaveSeconds = 3.0
+    /// 偏离正前方多少度以内算面向。
+    public var faceAngleDegrees = 20.0
+    /// 粘完替用户按回车。
+    public var faceAutoSend = true
+    /// 读不到输入框内容时也按（终端）。默认关：终端里正好弹出确认时，
+    /// 这一下回车就是「同意」。
+    public var faceSendsUnreadable = false
+    /// 只在这个 App 在前台时用（bundle id）；空串 = 任何 App。
+    public var faceOnlyApp = AppSettings.defaultFaceApp
+    public static let defaultFaceApp = "com.wtome.agenttome"
+
     // 其他
     public var appLanguage: AppLanguage = .system
     public var micGainBoostEnabled = true
@@ -108,6 +124,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case postProcessingPresetModels, selectedOpenAiPostProcessModel
         case selectedGroqPostProcessModel, selectedGeminiPostProcessModel
         case customPostProcessingPrompt, processingMemoryContext
+        case faceToTalkEnabled, faceLeaveSeconds, faceAngleDegrees
+        case faceAutoSend, faceSendsUnreadable, faceOnlyApp
         case appLanguage
         case micGainBoostEnabled, micGainBoostTargetPercent
         case hasCompletedOnboarding
@@ -153,6 +171,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
         customPostProcessingPrompt = f(.customPostProcessingPrompt, customPostProcessingPrompt)
         processingMemoryContext = f(.processingMemoryContext, processingMemoryContext)
 
+        faceToTalkEnabled = f(.faceToTalkEnabled, faceToTalkEnabled)
+        faceLeaveSeconds = f(.faceLeaveSeconds, faceLeaveSeconds)
+        faceAngleDegrees = f(.faceAngleDegrees, faceAngleDegrees)
+        faceAutoSend = f(.faceAutoSend, faceAutoSend)
+        faceSendsUnreadable = f(.faceSendsUnreadable, faceSendsUnreadable)
+        faceOnlyApp = f(.faceOnlyApp, faceOnlyApp)
 
         appLanguage = f(.appLanguage, appLanguage)
         micGainBoostEnabled = f(.micGainBoostEnabled, micGainBoostEnabled)
@@ -192,6 +216,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         // 直接回落默认会把用户选过的档位悄悄降级。
         selectedLocalModelId = LocalModels.migrate(id: selectedLocalModelId)
         processingMemoryContext = String(processingMemoryContext.prefix(8000))
+        faceLeaveSeconds = min(max(faceLeaveSeconds, 1), 10)
+        faceAngleDegrees = min(max(faceAngleDegrees, 10), 45)
         // 提示词会占解码上下文，词表必须有上限；顺带去空去重。
         var seenVocabulary = Set<String>()
         transcriptionVocabulary = transcriptionVocabulary

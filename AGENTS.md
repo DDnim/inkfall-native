@@ -93,6 +93,16 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
   `.overlayHoldReleased` 只在 `holdOwnsRecorder` 为真时才停录。
   `HotkeyMatcherTests.testToggleChordIsPrecededByHoldPress` 钉住这个顺序。
 
+## 面向说话（第三个手势，2026-12-22）
+
+- 分三层：`FacingDetector`（朝没朝着 Mac）、`FacingGesture`（起录 / 收尾 / 作废）、`AutoSend`（按不按回车）
+  都在 InkfallCore，有单测；`HeadTracker` 只把 AirPods 的读数喂进去。
+- **回车拿不准就不按。** 它是整条管线里唯一收不回来的一步，终端里还可能变成「同意」。
+- 提交前多过一道 `SpeechCheck`：用户没有按键，麦克风里多半是键盘声，而这一段会被自动发送。
+- 我们自己合成的按键要夹在 `RealInput.beginSynthetic` / `endSynthetic` 之间，否则会被当成用户在打字。
+- 验证：`--head-test`（只读 AirPods，用 `open` 起）；`--speech-check <wav>`（不要权限）；`--face-test <wav>`（要辅助功能，会占用前台约 13 秒，用 `open` 起）；
+  `--page-shot facing <png>` 把设置页画成图。
+
 ## 验证
 
 - 纯逻辑改动：`swift test` 必须全绿。

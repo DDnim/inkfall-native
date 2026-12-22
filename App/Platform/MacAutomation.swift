@@ -126,6 +126,22 @@ enum MacAutomation {
         }
     }
 
+    /// 焦点输入框里的全部文字。读不到（终端、不是文本框）返回 nil。
+    /// 自动发送靠它确认文字真的进去了。
+    static func focusedText(pid: pid_t) -> String? {
+        guard let element = focusedElement(pid: pid) else { return nil }
+        return onMainIfSelf(pid) {
+            func string(_ attribute: String) -> String? {
+                var value: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+                return value as? String
+            }
+            guard let role = string(kAXRoleAttribute),
+                  [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role) else { return nil }
+            return string(kAXValueAttribute)
+        }
+    }
+
     // MARK: - 抓选区
 
     /// 用 ⌘C 偷一份当前选区，然后**无条件**把剪贴板还原。

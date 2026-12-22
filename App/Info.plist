@@ -33,6 +33,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>「面向说话」用 AirPods 的朝向判断你是不是面向这台 Mac。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>落音 Inkfall 需要麦克风权限来录制语音并转写成文本。</string>
 </dict>

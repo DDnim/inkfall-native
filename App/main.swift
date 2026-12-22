@@ -12,8 +12,10 @@ import InkfallCore
 /// 减法版（2026-09-23）只剩两个手势：**按住说话**（按下起录、松开转写插回）
 /// 与**切换录音**（按一下开始长录音、再按一下转写插回）。落笔、贾维斯、
 /// 问助手、截图、笔记、本地集成都已经砍掉。
+/// 2026-12-22 加了第三个：**面向说话**（戴着 AirPods 转向 Mac 起录，
+/// 转开几秒后转写、插回并发送）。默认关。
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var statusItem: NSStatusItem?
     private var onboardingWindow: NSWindow?
@@ -23,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchOverlayController()
     private lazy var models = ModelCatalog(store: store, transcriber: transcriber)
     private lazy var hub = HubWindowController(
-        store: store, permissions: permissions, models: models)
+        store: store, permissions: permissions, models: models, head: head)
 
     private let transcriber = LocalTranscriber()
     /// 转写的唯一入口：按设置走云端或本地，云端不可达时降级到本地。
@@ -53,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var holdOwnsRecorder = false
     /// 切换录音进行中（按一下开始、再按一下结束）。
     private var toggleOwnsRecorder = false
+    /// 面向说话进行中（转向 Mac 开始、转开结束）。
+    private var faceOwnsRecorder = false
+    private var faceGesture = FacingGesture()
+    let head = HeadTracker()
 
     /// 会话内语言锁定：**两段判出同一种语言才锁**（见 `SessionLanguageLock`）。
     /// Whisper 对短句的自动检测经常判错，一句两个字的中文被当成英文，
@@ -100,6 +106,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = arguments.firstIndex(of: "--cloud-transcribe-test") {
             let wav = arguments[safe: index + 1] ?? ""
             runCloudTranscribeTest(wav: wav.hasPrefix("--") ? "" : wav)
+            return
+        }
+
+        // 说话检查自测：打出一个 wav 里「有人说话」的置信度。
+        if let index = arguments.firstIndex(of: "--speech-check") {
+            let path = arguments[safe: index + 1] ?? ""
+            let best = (try? SpeechCheck.best(in: Data(contentsOf: URL(fileURLWithPath: path)))) ?? -1
+            emit(String(format: "speech=%.2f 判定=%@", best, best >= SpeechCheck.confidence ? "说话" : "没说话"))
+            Log.flush()
+            exit(best < 0 ? 1 : 0)
+        }
+
+        // 朝向自测：只读 AirPods，不录音。第一次会弹「运动与健身」授权。
+        if arguments.contains("--head-test") {
+            store.readOnly = true
+            store.settings.faceToTalkEnabled = true
+            head.apply(store.settings)
+            var seen = 0
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    guard let head = AppDelegate.shared?.head else { return }
+                    seen += 1
+                    if head.state == .uncalibrated { head.calibrate() }
+                    emit("\(head.summary) 偏=\(head.offset.map(String.init) ?? "-")")
+                    guard head.state == .facing || seen >= 40 else { return }
+                    Log.flush()
+                    exit(head.state == .facing ? 0 : 1)
+                }
+            }
+            return
+        }
+
+        // 设置页取证：把某一页画成 PNG（不需要屏幕录制权限）。
+        if let index = arguments.firstIndex(of: "--page-shot") {
+            let page = HubModel.Page(rawValue: arguments[safe: index + 1] ?? "") ?? .general
+            let path = arguments[safe: index + 2] ?? "/tmp/inkfall-page.png"
+            store.readOnly = true
+            hub.show(page: page)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [hub] in
+                guard let view = hub.debugContentView,
+                      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                exit(0)
+            }
+            return
+        }
+
+        // 面向说话自测：真录音器换成一个 wav，其余全走真实路径，看会不会发出去。
+        if let index = arguments.firstIndex(of: "--face-test") {
+            runFaceTest(wav: arguments[safe: index + 1] ?? "")
             return
         }
 
@@ -182,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         startHotkeys()
+        startFacing()
 
         // 预热本地模型：第一次按住说话不该等几秒的 CoreML 编译。
         // 权重没下过就跳过 —— 静默拉 1.5 GB 是不能接受的。
@@ -193,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if faceOwnsRecorder { recorder.cancel() }
         hotkeys?.stop()
     }
 
@@ -214,15 +273,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
         menu.addItem(.separator())
+        menu.addItem(faceItem)
+        menu.addItem(withTitle: "我现在正对着 Mac（校准）", action: #selector(calibrateFacing), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "刘海自测", action: #selector(testOverlay), keyEquivalent: "")
         menu.addItem(withTitle: "重新打开引导", action: #selector(reopenOnboarding), keyEquivalent: "")
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出落音", action: #selector(quit), keyEquivalent: "q")
         menu.addItem(quit)
         for menuItem in menu.items { menuItem.target = self }
+        menu.delegate = self
         item.menu = menu
         statusItem = item
     }
+
+    private let faceItem = NSMenuItem(title: "面向说话", action: #selector(toggleFacing), keyEquivalent: "")
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let on = store.settings.faceToTalkEnabled
+        faceItem.state = on ? .on : .off
+        faceItem.title = on ? "面向说话：\(head.summary)" : "面向说话"
+    }
+
+    @objc private func toggleFacing() {
+        store.settings.faceToTalkEnabled.toggle()
+        store.save()
+    }
+
+    @objc private func calibrateFacing() { head.calibrate() }
 
     @objc private func reopenOnboarding() { showOnboarding() }
     @objc private func showSettings() { hub.show() }
@@ -976,6 +1054,121 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         submit(audio, tag: "toggle")
     }
 
+    // MARK: - 面向说话
+
+    /// 跟着设置开关走：菜单、设置页改的都是 `store.settings`，这里只看结果。
+    private func startFacing() {
+        head.onUpdate = { [weak self] facing in self?.updateFacing(facing) }
+        applyFacingSettings()
+        // 锁屏后不该再开麦克风。
+        DistributedNotificationCenter.default().addObserver(
+            forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppDelegate.shared?.cancelFace("锁屏") }
+        }
+    }
+
+    private func applyFacingSettings() {
+        let settings = withObservationTracking { store.settings } onChange: {
+            Task { @MainActor in AppDelegate.shared?.applyFacingSettings() }
+        }
+        head.apply(settings)
+        if !store.settings.faceToTalkEnabled { cancelFace("已关闭") }
+    }
+
+    private func updateFacing(_ facing: Bool) {
+        guard store.settings.faceToTalkEnabled else { return }
+        let action = faceGesture.update(
+            now: HeadTracker.now, facing: facing,
+            frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+            onlyApp: store.settings.faceOnlyApp, lastInput: RealInput.last())
+        switch action {
+        case .none: trimIdleFaceTake()
+        case .begin: beginFace()
+        case .finish: endFace()
+        case .cancel(let reason): cancelFace(reason.rawValue)
+        }
+    }
+
+    private func beginFace() {
+        // 两个热键手势优先：录音器在它们手上时，这一次转头就不算。
+        guard !recorder.isRecording, !holdOwnsRecorder, !toggleOwnsRecorder else { return faceGesture.reset() }
+        guard recorder.microphoneAuthorized else {
+            faceGesture.reset()
+            flash(.error, "麦克风未授权", seconds: 2.0)
+            return
+        }
+        if store.settings.micGainBoostEnabled {
+            AudioDevices.boostInputVolume(targetPercent: store.settings.micGainBoostTargetPercent)
+        }
+        do {
+            try recorder.start()
+        } catch {
+            faceGesture.reset()
+            Log.write("face: 起录失败 \(error)")
+            flash(.error, "录音启动失败", seconds: 2.0)
+            return
+        }
+        faceOwnsRecorder = true
+        pasteTarget = PasteTarget.current()
+        Log.write("face: 开始，粘贴目标=\(pasteTarget?.appName ?? "无")")
+        hideTimer?.invalidate()
+        lastHoldNotchSecond = -1
+        notch.show(state: .recording, message: "在听 00:00", compact: true)
+        startLevelTicker()
+    }
+
+    private func endFace() {
+        guard faceOwnsRecorder else { return }
+        faceOwnsRecorder = false
+        guard recorder.isRecording else { return }
+        stopLevelTicker()
+        guard let audio = try? recorder.stop() else {
+            flash(.error, "录音结束失败", seconds: 2.0)
+            return
+        }
+        finishFace(audio)
+    }
+
+    /// 没说话就悄悄收掉，不闪提示 —— 人每次看一眼 Mac 都会走到这里。
+    private func finishFace(_ audio: RecordedAudio) {
+        let spokeUntil = HeadTracker.now
+        // 下一次转头会换掉 `pasteTarget`，所以现在就定下来。
+        let target = pasteTarget
+        notch.hide()
+        // 只挡全静音。「太短」不挡：裁掉静音之后，一个「好」就只有零点几秒。
+        guard RecordingSubmissionPolicy.default.verdict(for: audio) != .silent else {
+            Log.write("face: 没有声音，丢弃")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let speech = SpeechCheck.hasSpeech(in: audio.data)
+            DispatchQueue.main.async {
+                guard let self = AppDelegate.shared else { return }
+                Log.write("face: \(audio.durationMs) ms 说话=\(speech ? "是" : "否")")
+                guard speech else { return }
+                self.transcribeAndInsert(audio, into: target, sendingSince: spokeUntil)
+            }
+        }
+    }
+
+    private func cancelFace(_ reason: String) {
+        faceGesture.reset()
+        guard faceOwnsRecorder else { return }
+        faceOwnsRecorder = false
+        recorder.cancel()
+        stopLevelTicker()
+        notch.hide()
+        Log.write("face: 取消（\(reason)）")
+    }
+
+    /// 面向着但一直没说话时，把前面的安静丢掉，只留最后一小截。
+    /// 不丢的话坐着看一小时屏幕就攒了 300 多 MB 的空白。
+    private func trimIdleFaceTake() {
+        guard faceOwnsRecorder, recorder.takeDurationSeconds > 15,
+              recorder.takePeak < RecordingSubmissionPolicy.default.minimumPeakLevel else { return }
+        _ = try? recorder.flushSegment(retainingTailMs: 1500)
+    }
+
     /// 两个手势共用的尾巴：太短 / 全静音的一段不进管线 —— 但**必须给反馈**。
     /// 早先这里是直接 `notch.hide()`：用户说了一句、刘海一闪就没了，
     /// 分不清是「没录上」还是「转写失败了」，只能干等。
@@ -998,12 +1191,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 转写（云端或本地，见 `Transcriber`）→ 加工 → 送回起录时的那个窗口。
     /// 加工那一段九个预设都在，见 `PostProcessingCoordinator`。
-    private func transcribeAndInsert(_ audio: RecordedAudio) {
+    ///
+    /// - Parameter sendingSince: 非 nil = 粘完还要替用户按回车（面向说话）。
+    ///   值是说完的时刻，之后用户又动过键盘鼠标就不按。
+    private func transcribeAndInsert(_ audio: RecordedAudio, into faceTarget: PasteTarget? = nil,
+                                     sendingSince: TimeInterval? = nil) {
         let durationMs = audio.durationMs
         let settings = store.settings
         let modelID = settings.selectedLocalModelId
         let name = Transcriber.label(for: settings)
-        let target = pasteTarget
+        let target = sendingSince == nil ? pasteTarget : faceTarget
         notch.show(state: .transcribing, message: "\(name) 转写中")
 
         let url = FileManager.default.temporaryDirectory
@@ -1031,7 +1228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     AppDelegate.shared?.lockSessionLanguage(outcome.result.language, policy: policy)
                     AppDelegate.shared?.pendingTranscriptionNotice = outcome.notice
                     AppDelegate.shared?.deliver(outcome.result, into: target, durationMs: durationMs,
-                                                route: outcome.route)
+                                                route: outcome.route, sendingSince: sendingSince)
                 }
             } catch {
                 Log.write("transcribe: 失败 \(error)")
@@ -1052,7 +1249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func deliver(_ result: LocalTranscriber.Result, into target: PasteTarget?,
-                         durationMs: UInt64, route: String = "local") {
+                         durationMs: UInt64, route: String = "local",
+                         sendingSince: TimeInterval? = nil) {
         guard !result.text.trimmingCharacters(in: .whitespaces).isEmpty else {
             flash(.cancelled, "没听清", seconds: 1.2)
             return
@@ -1071,12 +1269,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onRemoteStart: { [weak self] preset in
                     self?.notch.show(state: .processing, message: "\(preset.label) · 加工中")
                 })
-            self.insert(outcome, into: target)
+            self.insert(outcome, into: target, sendingSince: sendingSince)
         }
     }
 
     /// 加工结果 → 剪贴板/目标窗口。降级提示先说，再粘。
-    private func insert(_ outcome: PostProcessingCoordinator.Outcome, into target: PasteTarget?) {
+    private func insert(_ outcome: PostProcessingCoordinator.Outcome, into target: PasteTarget?,
+                        sendingSince: TimeInterval? = nil) {
         let text = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             flash(.cancelled, "没听清", seconds: 1.2)
@@ -1093,9 +1292,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.show(state: .processing, message: options.autoPasteEnabled ? "粘贴中" : "复制中")
         // ⚠️ 插入路径里是一连串 `Thread.sleep`（等剪贴板、等激活、等目标读完）。
         // 放主线程会把刘海动画连同整个 UI 冻住半秒以上，所以丢到后台队列。
+        // 粘贴之前先看用户动没动过手；粘完再看就分不清是他还是我们合成的按键了。
+        let typed = sendingSince.map { RealInput.last() > $0 } ?? false
+        let settings = store.settings
+        RealInput.beginSynthetic()
         DispatchQueue.global(qos: .userInitiated).async {
+            let before = sendingSince == nil ? nil : target.flatMap { MacAutomation.focusedText(pid: $0.processID) }
             let result = MacAutomation.insert(text, into: target, options: options)
+            if sendingSince != nil, let target {
+                let sent = Self.send(after: result, target: target, before: before, typed: typed, settings: settings)
+                DispatchQueue.main.async { AppDelegate.shared?.noteSend(sent) }
+            }
             DispatchQueue.main.async {
+                RealInput.endSynthetic()
                 Log.write("paste: route=\(result.route?.rawValue ?? "无") "
                     + "outcome=\(result.outcome.rawValue) target=\(target?.appName ?? "无")")
                 AppDelegate.shared?.reportPaste(result, appName: target?.appName)
@@ -1103,8 +1312,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 粘完之后按不按回车。规则在 `AutoSend`，这里只负责探测和按键。
+    /// 在后台队列上跑：目标 App 收到 ⌘V 到文字出现要一会儿。
+    nonisolated private static func send(after result: PasteResult, target: PasteTarget, before: String?,
+                                         typed: Bool, settings: AppSettings) -> AutoSend.Decision {
+        var after = MacAutomation.focusedText(pid: target.processID)
+        for _ in 0..<15 where before != nil && after == before {
+            Thread.sleep(forTimeInterval: 0.1)
+            after = MacAutomation.focusedText(pid: target.processID)
+        }
+        let decision = AutoSend.decide(
+            enabled: settings.faceAutoSend, pastedInPlace: result.route == .pasteInPlace,
+            stillFrontmost: target.isFrontmost && target.allowsAccessibilityInsert,
+            typedSinceSpeaking: typed, before: before, after: after,
+            allowsUnreadable: settings.faceSendsUnreadable)
+        if decision == .send { MacAutomation.sendKey(MacAutomation.keyReturn, command: false) }
+        return decision
+    }
+
+    private func noteSend(_ decision: AutoSend.Decision) {
+        Log.write("face: 发送=\(decision.rawValue)")
+        pendingSendNotice = AutoSend.notice(decision)
+    }
+    private var pendingSendNotice: String?
+
     func reportPaste(_ result: PasteResult, appName: String?) {
         var message = AutoPaste.message(result.outcome, appName: appName)
+        if let sent = pendingSendNotice {
+            message += " · \(sent)"
+            pendingSendNotice = nil
+        }
         var state: OverlayState = result.outcome.landedInTarget ? .success : .cancelled
         var seconds = result.outcome.landedInTarget ? 1.6 : 2.4
         // 加工那一步的话攒到这里一起说 —— 单独 flash 会被粘贴消息秒盖。
@@ -1146,6 +1383,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func short(_ error: Error) -> String {
         let text = (error as? LocalizedError)?.errorDescription ?? "\(error)"
         return String(text.prefix(60))
+    }
+
+    // MARK: - 面向说话自测
+
+    private final class FaceTestInput: NSTextView {
+        var returns: [String] = []
+        override func insertNewline(_ sender: Any?) { returns.append(string) }
+    }
+    private var faceTestInput: FaceTestInput?
+
+    /// 目标是自家的一个输入框：录音用 wav 顶替，之后的说话检查、转写、加工、
+    /// 粘贴、确认、回车全是真的。回车只在自家窗口还在前台时才会按下去。
+    private func runFaceTest(wav: String) {
+        selfTest = true
+        store.readOnly = true
+        store.settings.faceAutoSend = true
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: wav)), let info = WAV.parse(data) else {
+            emit("❌ 读不了 \(wav)")
+            Log.flush()
+            exit(1)
+        }
+        guard AXIsProcessTrusted() else {
+            emit("❌ 未授权辅助功能")
+            Log.flush()
+            exit(1)
+        }
+        if APIKeyStore.shared.isConfigured(.groq) || ProcessInfo.processInfo.arguments.contains("--groq") {
+            store.settings.transcriptionMode = .groq
+        }
+        let input = FaceTestInput(frame: NSRect(x: 0, y: 0, width: 420, height: 120))
+        input.string = "草稿 "
+        faceTestInput = input
+        let window = NSWindow(contentRect: input.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.title = "落音自测（几秒后自己关）"
+        window.contentView = input
+        window.isReleasedWhenClosed = false
+        window.center()
+        // 没有菜单栏的 App 收到 ⌘V 不会自己变成粘贴。
+        let edit = NSMenu()
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let main = NSMenu()
+        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        NSApp.mainMenu = main
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(input)
+        input.setSelectedRange(NSRange(location: input.string.utf16.count, length: 0))
+
+        let bytes = info.dataRange.count
+        let ms = UInt64(Double(bytes) / Double(info.sampleRate) / Double(info.channels) / 2 * 1000)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            pasteTarget = PasteTarget.current()
+            emit("目标=\(pasteTarget?.appName ?? "无") 录音=\(ms) ms")
+            finishFace(RecordedAudio(data: data, durationMs: ms))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+            emit("输入框=「\(input.string)」 回车次数=\(input.returns.count) 回车时的内容=\(input.returns)")
+            Log.flush()
+            exit(0)
+        }
     }
 
     // MARK: - 粘回自家窗口的自测
@@ -1345,7 +1642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastHoldNotchSecond = -1
     private func pushLevel() {
         notch.setLevel(Double(recorder.level))
-        guard holdOwnsRecorder || toggleOwnsRecorder, recorder.isRecording else { return }
+        guard holdOwnsRecorder || toggleOwnsRecorder || faceOwnsRecorder, recorder.isRecording else { return }
         let whole = Int(recorder.takeDurationSeconds)
         guard whole != lastHoldNotchSecond else { return }
         lastHoldNotchSecond = whole
@@ -1353,7 +1650,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `beginToggle()` 写的那行会在第一拍就被它盖掉。
         let time = String(format: "%02d:%02d", whole / 60, whole % 60)
         notch.show(state: .recording,
-                   message: toggleOwnsRecorder ? "录音 \(time)" : time,
+                   message: faceOwnsRecorder ? "在听 \(time)" : toggleOwnsRecorder ? "录音 \(time)" : time,
                    compact: true)
     }
 

@@ -2,15 +2,15 @@ import AppKit
 import SwiftUI
 import InkfallCore
 
-/// 设置窗。减法之后只剩四页：转写模型 / 加工模型 / 快捷键 / 通用。
+/// 设置窗。五页：转写模型 / 加工模型 / 快捷键 / 面向说话 / 通用。
 @MainActor
 final class HubWindowController {
 
     private var window: NSWindow?
     private let model: HubModel
 
-    init(store: SettingsStore, permissions: PermissionCoordinator, models: ModelCatalog) {
-        model = HubModel(store: store, permissions: permissions, models: models)
+    init(store: SettingsStore, permissions: PermissionCoordinator, models: ModelCatalog, head: HeadTracker) {
+        model = HubModel(store: store, permissions: permissions, models: models, head: head)
     }
 
     func show(page: HubModel.Page? = nil) {
@@ -57,7 +57,7 @@ final class HubWindowController {
 @Observable
 final class HubModel {
     enum Page: String, CaseIterable, Identifiable {
-        case transcription, processing, shortcuts, general
+        case transcription, processing, shortcuts, facing, general
 
         var id: String { rawValue }
         var title: String {
@@ -65,6 +65,7 @@ final class HubModel {
             case .transcription: return "转写模型"
             case .processing: return "加工模型"
             case .shortcuts: return "快捷键"
+            case .facing: return "面向说话"
             case .general: return "通用"
             }
         }
@@ -74,11 +75,13 @@ final class HubModel {
     let store: SettingsStore
     let permissions: PermissionCoordinator
     let models: ModelCatalog
+    let head: HeadTracker
     /// 设置页要显示「配没配过 key」，所以它读的是同一个进程内缓存 ——
     /// 不是每次重绘都去 fork 一个 `security`。
     let keys = APIKeyStore.shared
 
-    init(store: SettingsStore, permissions: PermissionCoordinator, models: ModelCatalog) {
+    init(store: SettingsStore, permissions: PermissionCoordinator, models: ModelCatalog, head: HeadTracker) {
+        self.head = head
         self.store = store
         self.permissions = permissions
         self.models = models
@@ -136,6 +139,7 @@ struct HubView: View {
                     case .processing: processingPage
                     case .general: generalPage
                     case .shortcuts: shortcutsPage
+                    case .facing: facingPage
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -352,6 +356,85 @@ struct HubView: View {
                     + "切换录音：按一下开始长录音，再按一下转写并插回。"
                     + "改绑定要编辑 shortcuts.json（录制界面见 #44）。")
         }
+    }
+
+    // MARK: - 面向说话
+
+    private var facingPage: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            group("开关") {
+                toggleRow("面向说话", "戴着 AirPods 转向 Mac 就开始录音，转开几秒后转写、粘回并发送",
+                          isOn: Binding(get: { model.settings.faceToTalkEnabled },
+                                        set: { model.settings.faceToTalkEnabled = $0 }))
+                HStack(spacing: 9) {
+                    Text("现在").font(.system(size: 12)).foregroundStyle(Ink.ink1)
+                    Spacer(minLength: 6)
+                    Text(model.head.summary + (model.head.offset.map { "（偏 \(abs($0))°）" } ?? ""))
+                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.ink3)
+                    Button("我正对着 Mac") { model.head.calibrate() }
+                        .font(.system(size: 11))
+                        .disabled(model.head.offset == nil && model.head.state != .uncalibrated)
+                }
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
+                HStack(spacing: 9) {
+                    Text("在哪个 App 里用").font(.system(size: 12)).foregroundStyle(Ink.ink1)
+                    Spacer(minLength: 6)
+                    Picker("", selection: Binding(get: { model.settings.faceOnlyApp },
+                                                  set: { model.settings.faceOnlyApp = $0 })) {
+                        Text("任何 App").tag("")
+                        ForEach(facingApps, id: \.id) { Text($0.name).tag($0.id) }
+                    }
+                    .labelsHidden().controlSize(.small).frame(width: 170)
+                }
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
+            }
+            caption("AirPods 不知道哪边是 Mac：正对着它打几个字，或点「我正对着 Mac」。重新戴上之后要再来一次。"
+                    + "录音期间打字、点鼠标、换 App 都会取消这一次。")
+            group("朝向") {
+                sliderRow("转开多久算离开", value: Binding(get: { model.settings.faceLeaveSeconds },
+                                                    set: { model.settings.faceLeaveSeconds = $0 }),
+                          in: 1...10, step: 0.5) { String(format: "%.1f 秒", $0) }
+                sliderRow("偏多少以内算面向", value: Binding(get: { model.settings.faceAngleDegrees },
+                                                      set: { model.settings.faceAngleDegrees = $0 }),
+                          in: 10...45, step: 5) { "\(Int($0))°" }
+            }
+            group("发送") {
+                toggleRow("粘完按回车", "确认文字进了输入框才按",
+                          isOn: Binding(get: { model.settings.faceAutoSend },
+                                        set: { model.settings.faceAutoSend = $0 }))
+                toggleRow("读不到输入框时也按", "例如终端。终端里正好弹出确认时，这个回车就是同意，所以默认关",
+                          isOn: Binding(get: { model.settings.faceSendsUnreadable },
+                                        set: { model.settings.faceSendsUnreadable = $0 }))
+            }
+        }
+    }
+
+    /// 正在跑的普通 App，加上当前选中的（它可能没开着）。
+    private var facingApps: [(id: String, name: String)] {
+        var list = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app in app.bundleIdentifier.map { (id: $0, name: app.localizedName ?? $0) } }
+        for id in [AppSettings.defaultFaceApp, model.settings.faceOnlyApp]
+        where !id.isEmpty && !list.contains(where: { $0.id == id }) {
+            list.append((id: id, name: id == AppSettings.defaultFaceApp ? "WTome" : id))
+        }
+        var seen = Set<String>()
+        return list.filter { seen.insert($0.id).inserted }.sorted { $0.name < $1.name }
+    }
+
+    private func sliderRow(_ label: String, value: Binding<Double>, in range: ClosedRange<Double>,
+                           step: Double, text: @escaping (Double) -> String) -> some View {
+        HStack(spacing: 9) {
+            Text(label).font(.system(size: 12)).foregroundStyle(Ink.ink1)
+            Spacer(minLength: 6)
+            Slider(value: value, in: range, step: step).controlSize(.small).frame(width: 170)
+            Text(text(value.wrappedValue)).font(.system(size: 11)).monospacedDigit()
+                .foregroundStyle(Ink.ink2).frame(width: 44, alignment: .trailing)
+        }
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
     }
 
     private var shortcutRows: [(String, String)] {
