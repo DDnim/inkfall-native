@@ -75,6 +75,22 @@ final class FacingGestureTests: XCTestCase {
         XCTAssertLessThan(bytes, 25_000_000)
     }
 
+    func testAPauseSendsAndKeepsListening() {
+        func step(quiet: TimeInterval?, pause: TimeInterval = 3) -> FacingGesture.Action {
+            t += 0.04
+            return g.update(now: t, facing: true, frontApp: front, onlyApp: only, lastInput: 0,
+                            quietFor: quiet, pause: pause)
+        }
+        XCTAssertEqual(step(quiet: nil), .begin)
+        XCTAssertEqual(step(quiet: nil), .none, "还没开口，等多久都不收")
+        XCTAssertEqual(step(quiet: 0.1), .none)
+        XCTAssertEqual(step(quiet: 2.9), .none)
+        XCTAssertEqual(step(quiet: 3), .finish)
+        XCTAssertEqual(step(quiet: nil), .begin, "不用转开就接着听")
+        XCTAssertEqual(step(quiet: 60, pause: 0), .none, "关着就只看转开")
+        XCTAssertEqual(g.update(now: t + 1, facing: false, frontApp: front, onlyApp: only, lastInput: 0), .finish)
+    }
+
     func testAFailedStartWaitsForTheNextTurn() {
         run(1, facing: true)
         g.reset()
@@ -117,6 +133,7 @@ final class FacingSettingsTests: XCTestCase {
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"transcriptionMode":"groq"}"#.utf8))
         XCTAssertFalse(s.faceToTalkEnabled)
         XCTAssertEqual(s.faceLeaveSeconds, 3)
+        XCTAssertEqual(s.facePauseSeconds, 3)
         XCTAssertEqual(s.transcriptionMode, .groq)
     }
 

@@ -1080,7 +1080,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let action = faceGesture.update(
             now: HeadTracker.now, facing: facing,
             frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-            onlyApp: store.settings.faceOnlyApp, lastInput: RealInput.last())
+            onlyApp: store.settings.faceOnlyApp, lastInput: RealInput.last(),
+            quietFor: faceOwnsRecorder ? recorder.quietSeconds : nil, pause: store.settings.facePauseSeconds)
         switch action {
         case .none: trimIdleFaceTake()
         case .begin: beginFace()
@@ -1273,6 +1274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// 一次只粘一段：并发插入会把剪贴板的存/还原搅成一团（见 `MacAutomation.insert`）。
+    private static let insertQueue = DispatchQueue(label: "app.inkfall.insert", qos: .userInitiated)
+
     /// 加工结果 → 剪贴板/目标窗口。降级提示先说，再粘。
     private func insert(_ outcome: PostProcessingCoordinator.Outcome, into target: PasteTarget?,
                         sendingSince: TimeInterval? = nil) {
@@ -1296,7 +1300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let typed = sendingSince.map { RealInput.last() > $0 } ?? false
         let settings = store.settings
         RealInput.beginSynthetic()
-        DispatchQueue.global(qos: .userInitiated).async {
+        Self.insertQueue.async {
             let before = sendingSince == nil ? nil : target.flatMap { MacAutomation.focusedText(pid: $0.processID) }
             let result = MacAutomation.insert(text, into: target, options: options)
             if sendingSince != nil, let target {

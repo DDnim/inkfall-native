@@ -391,7 +391,8 @@ struct HubView: View {
                 .overlay(alignment: .top) { Divider().overlay(Ink.hair) }
             }
             caption("AirPods 不知道哪边是 Mac：正对着它打几个字，或点「我正对着 Mac」。重新戴上之后要再来一次。"
-                    + "录音期间打字、点鼠标、换 App 都会取消这一次。")
+                    + "录音期间打字、点鼠标、换 App 都会取消这一次。"
+                    + "说完停顿一会儿也会先发出去，不用转开，接着说就是下一条。")
             group("朝向") {
                 sliderRow("转开多久算离开", value: Binding(get: { model.settings.faceLeaveSeconds },
                                                     set: { model.settings.faceLeaveSeconds = $0 }),
@@ -401,6 +402,9 @@ struct HubView: View {
                           in: 5...45, step: 5) { "\(Int($0))°" }
             }
             group("发送") {
+                sliderRow("停顿多久也发送", value: Binding(get: { model.settings.facePauseSeconds },
+                                                    set: { model.settings.facePauseSeconds = $0 }),
+                          in: 0...10, step: 0.5) { $0 == 0 ? "关" : String(format: "%.1f 秒", $0) }
                 toggleRow("粘完按回车", "确认文字进了输入框才按",
                           isOn: Binding(get: { model.settings.faceAutoSend },
                                         set: { model.settings.faceAutoSend = $0 }))

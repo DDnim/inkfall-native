@@ -39,17 +39,21 @@ public struct FacingGesture: Sendable, Equatable {
     ///   - frontApp: 前台 App 的 bundle id。
     ///   - onlyApp: 只在这个 App 里用；空串 = 任何 App。
     ///   - lastInput: 上一次真实按键或点击的时刻（与 `now` 同一个时钟）。
+    ///   - quietFor: 出过声之后安静了几秒；这一段还没出过声就是 nil。
+    ///   - pause: 停顿这么久就先收一段；0 = 只在转开时收。
     public mutating func update(now: TimeInterval, facing: Bool, frontApp: String?,
-                                onlyApp: String, lastInput: TimeInterval) -> Action {
+                                onlyApp: String, lastInput: TimeInterval,
+                                quietFor: TimeInterval? = nil, pause: TimeInterval = 0) -> Action {
         if !facing { spent = false }
 
         if let startedAt {
             if lastInput > startedAt { return end(.cancel(.typed)) }
             if frontApp != app { return end(.cancel(.otherApp)) }
             if !facing { return end(.finish) }
-            if now - startedAt >= Self.maximumTake {
+            let paused = pause > 0 && (quietFor ?? 0) >= pause
+            if paused || now - startedAt >= Self.maximumTake {
                 // 还面向着：收掉这一段，下一次 update 立刻接着录。
-                // 不接的话，坐着看了四分钟屏幕再开口就什么都录不到。
+                // 不接的话，停顿之后的下一句、坐着看了四分钟屏幕再开口，都录不到。
                 let action = end(.finish)
                 spent = false
                 return action

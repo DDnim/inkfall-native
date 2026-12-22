@@ -68,6 +68,17 @@ final class AudioRecorder: @unchecked Sendable {
     /// 就意味着这段提交上去也会被判成静音。
     var takePeak: Float { lock.withLock { takePeakLevel } }
 
+    private var lastSoundAt: CFAbsoluteTime = 0
+
+    /// 出过声之后安静了几秒；这一段还没出过声时是 nil。
+    /// 「出声」用的是提交策略那把尺子，与静音裁剪一致。
+    var quietSeconds: Double? {
+        lock.withLock {
+            guard running, takePeakLevel >= RecordingSubmissionPolicy.default.minimumPeakLevel else { return nil }
+            return CFAbsoluteTimeGetCurrent() - lastSoundAt
+        }
+    }
+
     // MARK: - 预热
 
     /// 预建并 initialize 好 unit，省掉第一次录音的冷启动
@@ -442,7 +453,11 @@ final class AudioRecorder: @unchecked Sendable {
         lock.lock()
         pcm.append(chunk)
         peakLevel = peak
-        takePeakLevel = max(takePeakLevel, AudioLevel.normalized(rms: rms))
+        let loudness = AudioLevel.normalized(rms: rms)
+        takePeakLevel = max(takePeakLevel, loudness)
+        if loudness >= RecordingSubmissionPolicy.default.minimumPeakLevel {
+            lastSoundAt = CFAbsoluteTimeGetCurrent()
+        }
         lock.unlock()
     }
 }

@@ -86,6 +86,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var faceToTalkEnabled = false
     /// 转开多少秒算离开。
     public var faceLeaveSeconds = 3.0
+    /// 说完停顿多少秒也发送，不用转开；0 = 关。
+    public var facePauseSeconds = 3.0
     /// 偏离正前方多少度以内算面向。
     public var faceAngleDegrees = 20.0
     /// 粘完替用户按回车。
@@ -124,7 +126,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case postProcessingPresetModels, selectedOpenAiPostProcessModel
         case selectedGroqPostProcessModel, selectedGeminiPostProcessModel
         case customPostProcessingPrompt, processingMemoryContext
-        case faceToTalkEnabled, faceLeaveSeconds, faceAngleDegrees
+        case faceToTalkEnabled, faceLeaveSeconds, facePauseSeconds, faceAngleDegrees
         case faceAutoSend, faceSendsUnreadable, faceOnlyApp
         case appLanguage
         case micGainBoostEnabled, micGainBoostTargetPercent
@@ -173,6 +175,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
         faceToTalkEnabled = f(.faceToTalkEnabled, faceToTalkEnabled)
         faceLeaveSeconds = f(.faceLeaveSeconds, faceLeaveSeconds)
+        facePauseSeconds = f(.facePauseSeconds, facePauseSeconds)
         faceAngleDegrees = f(.faceAngleDegrees, faceAngleDegrees)
         faceAutoSend = f(.faceAutoSend, faceAutoSend)
         faceSendsUnreadable = f(.faceSendsUnreadable, faceSendsUnreadable)
@@ -217,6 +220,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         selectedLocalModelId = LocalModels.migrate(id: selectedLocalModelId)
         processingMemoryContext = String(processingMemoryContext.prefix(8000))
         faceLeaveSeconds = min(max(faceLeaveSeconds, 0.5), 10)
+        facePauseSeconds = min(max(facePauseSeconds, 0), 10)
         faceAngleDegrees = min(max(faceAngleDegrees, 5), 45)
         // 提示词会占解码上下文，词表必须有上限；顺带去空去重。
         var seenVocabulary = Set<String>()

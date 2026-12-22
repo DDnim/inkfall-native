@@ -125,8 +125,19 @@ final class HeadTracker {
 enum RealInput {
     private static var synthetic: ClosedRange<TimeInterval>?
 
-    static func beginSynthetic() { synthetic = HeadTracker.now...(.infinity) }
-    static func endSynthetic() { synthetic = (synthetic?.lowerBound ?? HeadTracker.now)...(HeadTracker.now + 0.1) }
+    /// 还没粘完的有几段。停顿发送时，上一段可能还在路上，下一段就来了。
+    private static var inserting = 0
+
+    static func beginSynthetic() {
+        inserting += 1
+        if inserting == 1 { synthetic = HeadTracker.now...(.infinity) }
+    }
+
+    static func endSynthetic() {
+        inserting -= 1
+        guard inserting == 0, let from = synthetic?.lowerBound else { return }
+        synthetic = from...(HeadTracker.now + 0.1)
+    }
 
     /// 上一次真实按键或点击的时刻（`HeadTracker.now` 那个时钟）。
     static func last(of types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown]) -> TimeInterval {
