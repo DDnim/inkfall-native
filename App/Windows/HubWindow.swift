@@ -3,7 +3,7 @@ import SwiftUI
 import InkfallCore
 
 /// 设置窗。左边是一句话走过的路：说话 → 转写 → 整理 → 落字，每一步写着现在的值，
-/// 坏了的那一步变黄；右边是选中那一步的设置。
+/// 坏了的那一步变黄；实验功能单独一组。右边是选中那一步的设置。
 @MainActor
 final class HubWindowController: NSObject, NSWindowDelegate {
 
@@ -45,7 +45,7 @@ final class HubWindowController: NSObject, NSWindowDelegate {
     /// 所以这是「这一页到底渲染出来没有」最可靠的一条通道。
     var debugContentView: NSView? { window?.contentView }
 
-    static let size = NSSize(width: 800, height: 640)
+    static let size = NSSize(width: 800, height: 690)
 
     private func ensureWindow() {
         guard window == nil else { return }
@@ -177,16 +177,20 @@ extension PageHead where Control == EmptyView {
 
 private struct SettingsSidebar: View {
     @Bindable var model: HubModel
-    private let path: [SettingsStep] = [.speak, .facing, .transcription, .processing, .landing]
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 4) { ForEach(path) { row($0) } }
+            VStack(spacing: 4) { ForEach(SettingsStep.path) { row($0) } }
                 .background(alignment: .topLeading) {
                     // 从第一步的墨滴连到最后一步。
-                    Rectangle().fill(Ink.line).frame(width: 1.5, height: 224).offset(x: 19.25, y: 24)
+                    Rectangle().fill(Ink.line).frame(width: 1.5, height: CGFloat(SettingsStep.path.count - 1) * 56).offset(x: 19.25, y: 24)
                 }
                 .padding(.horizontal, 10).padding(.top, 58)
+            Text("实验功能").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 22).padding(.top, 22).padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 4) { ForEach(SettingsStep.experiments) { row($0) } }.padding(.horizontal, 10)
             Spacer(minLength: 12)
             Rectangle().fill(Ink.line).frame(height: 1)
             row(.permissions).padding(.horizontal, 10).padding(.vertical, 8)
@@ -230,8 +234,6 @@ private struct SettingsSidebar: View {
                 Ink.side
                 if broken {
                     Circle().fill(Ink.warn).frame(width: 9, height: 9)
-                } else if step == .facing {
-                    Circle().fill(Ink.text3).frame(width: 5, height: 5)
                 } else {
                     Circle().strokeBorder(Ink.text3, lineWidth: 1.5).frame(width: 9, height: 9)
                 }

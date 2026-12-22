@@ -98,8 +98,10 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 - 只有菜单栏图标的 App 没有主菜单，⌘V / ⌘C / ⌘A 就到不了输入框。靠 `installEditMenu()` 补一个看不见的
   「编辑」菜单，别删。验证：`--key-paste-test`（事件只发给自己，剪贴板会还原）。
 
-## 面向说话（第三个手势，2026-12-22）
+## 面向说话（实验功能，第三个手势，2026-12-22）
 
+- **实验功能，默认关**（2026-12-23）。入口只有设置窗的「实验功能」一组（`SettingsStep.experiments`）；关着时菜单栏不出现、不读 AirPods。
+  再加实验功能也放这一组，不放进 `SettingsStep.path`。
 - 分三层：`FacingDetector`（朝没朝着 Mac）、`FacingGesture`（等开口 / 起录 / 收尾 / 作废）、`AutoSend`（按不按回车）
   都在 InkfallCore，有单测；`HeadTracker` 只把 AirPods 的读数喂进去。
 - **回车拿不准就不按。** 它是整条管线里唯一收不回来的一步，终端里还可能变成「同意」。

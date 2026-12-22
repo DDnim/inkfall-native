@@ -82,50 +82,56 @@ struct FacingPage: View {
             PageHead(step: .facing) {
                 InkSwitch(label: "面向说话", isOn: model.binding(\.faceToTalkEnabled))
             }
-            HStack(spacing: 26) {
-                HeadDial(offset: on ? model.head.offset : nil, limit: model.settings.faceAngleDegrees,
-                         facing: isFacing)
-                    .frame(width: 212, height: 212)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(live.0).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                    NoteText(live.1).padding(.top, 4).padding(.bottom, 12)
-                    if model.head.denied, on {
-                        Button("去系统设置打开") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Motion")!)
-                        }
-                        .buttonStyle(.ink)
-                    } else {
-                        Button("我现在正对着 Mac") { model.head.calibrate() }.buttonStyle(.ink)
-                            .disabled(!on || model.head.state == .lost)
-                        NoteText("重新戴上 AirPods 后要再对一次。正对着 Mac 打几个字也行。").padding(.top, 10)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-
-            SectionTitle("什么时候算")
-            slider("偏多少以内算面向", \.faceAngleDegrees, 5...45, 5, ruled: false) { "\(Int($0))°" }
-            slider("转开多久算离开", \.faceLeaveSeconds, 0.5...10, 0.5) { "\(Self.number($0)) 秒" }
-            slider("停顿多久就发", \.facePauseSeconds, 0...10, 0.5) { $0 == 0 ? "不发" : "\(Self.number($0)) 秒" }
-            SettingRow(title: "只在这个 App 里用", minHeight: 40) {
-                Picker("只在这个 App 里用", selection: model.binding(\.faceOnlyApp)) {
-                    Text("任何 App").tag("")
-                    ForEach(apps, id: \.id) { Text($0.name).tag($0.id) }
-                }
-                .labelsHidden().fixedSize()
-            }
-
-            SectionTitle("粘好以后")
-            SettingRow(title: "按回车发送", note: "看到文字进了输入框才按。你动了键盘或鼠标就不按，文字照样粘回去。", ruled: false) {
-                InkSwitch(label: "按回车发送", isOn: model.binding(\.faceAutoSend))
-            }
-            SettingRow(title: "看不到输入框时也按", note: "比如终端。那里正好在问你时，回车就等于同意。", noteColor: Ink.warn) {
-                InkSwitch(label: "看不到输入框时也按", isOn: model.binding(\.faceSendsUnreadable))
-            }
-            .padding(.leading, 18)
-            .disabled(!model.settings.faceAutoSend)
-            .opacity(model.settings.faceAutoSend ? 1 : 0.4)
+            NoteText("实验功能：戴着 AirPods 转向 Mac，开口就录，说完自己粘回去。还在试，可能漏听或误录。关掉后不读 AirPods，也不出现在菜单栏里。")
+                .padding(.bottom, 18)
+            if on { controls }
         }
+    }
+
+    @ViewBuilder private var controls: some View {
+        HStack(spacing: 26) {
+            HeadDial(offset: model.head.offset, limit: model.settings.faceAngleDegrees,
+                     facing: isFacing)
+                .frame(width: 212, height: 212)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(live.0).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                NoteText(live.1).padding(.top, 4).padding(.bottom, 12)
+                if model.head.denied {
+                    Button("去系统设置打开") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Motion")!)
+                    }
+                    .buttonStyle(.ink)
+                } else {
+                    Button("我现在正对着 Mac") { model.head.calibrate() }.buttonStyle(.ink)
+                        .disabled(model.head.state == .lost)
+                    NoteText("重新戴上 AirPods 后要再对一次。正对着 Mac 打几个字也行。").padding(.top, 10)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+
+        SectionTitle("什么时候算")
+        slider("偏多少以内算面向", \.faceAngleDegrees, 5...45, 5, ruled: false) { "\(Int($0))°" }
+        slider("转开多久算离开", \.faceLeaveSeconds, 0.5...10, 0.5) { "\(Self.number($0)) 秒" }
+        slider("停顿多久就发", \.facePauseSeconds, 0...10, 0.5) { $0 == 0 ? "不发" : "\(Self.number($0)) 秒" }
+        SettingRow(title: "只在这个 App 里用", minHeight: 40) {
+            Picker("只在这个 App 里用", selection: model.binding(\.faceOnlyApp)) {
+                Text("任何 App").tag("")
+                ForEach(apps, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            .labelsHidden().fixedSize()
+        }
+
+        SectionTitle("粘好以后")
+        SettingRow(title: "按回车发送", note: "看到文字进了输入框才按。你动了键盘或鼠标就不按，文字照样粘回去。", ruled: false) {
+            InkSwitch(label: "按回车发送", isOn: model.binding(\.faceAutoSend))
+        }
+        SettingRow(title: "看不到输入框时也按", note: "比如终端。那里正好在问你时，回车就等于同意。", noteColor: Ink.warn) {
+            InkSwitch(label: "看不到输入框时也按", isOn: model.binding(\.faceSendsUnreadable))
+        }
+        .padding(.leading, 18)
+        .disabled(!model.settings.faceAutoSend)
+        .opacity(model.settings.faceAutoSend ? 1 : 0.4)
     }
 
     private var isFacing: Bool {
@@ -136,9 +142,6 @@ struct FacingPage: View {
     }
 
     private var live: (String, String) {
-        guard model.settings.faceToTalkEnabled else {
-            return ("关着", "打开后，戴着 AirPods 转向 Mac，开口就录，说完自己粘回去。")
-        }
         if model.head.denied { return ("读不到朝向", "macOS 的「运动与健身」权限没有给 Inkfall。") }
         switch model.head.state {
         case .lost: return ("没有收到 AirPods 的数据", "戴上 AirPods，几秒后这里会动起来。")

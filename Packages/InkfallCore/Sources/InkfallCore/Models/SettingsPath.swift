@@ -1,8 +1,13 @@
 import Foundation
 
-/// 设置窗左边那一列：一句话从嘴里到光标处走过的几步。
+/// 设置窗左边那一列：一句话从嘴里到光标处走过的几步，加上实验功能和权限。
 public enum SettingsStep: String, CaseIterable, Sendable, Identifiable {
-    case speak, facing, transcription, processing, landing, permissions
+    case speak, transcription, processing, landing, facing, permissions
+
+    /// 每句话都要走的路。
+    public static let path: [SettingsStep] = [.speak, .transcription, .processing, .landing]
+    /// 还在试的功能：默认关，关着时只在设置里看得到。
+    public static let experiments: [SettingsStep] = [.facing]
 
     public var id: String { rawValue }
 

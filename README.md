@@ -19,13 +19,13 @@
 |------|--------|
 | **按住右 ⌥** | 按住说话。松开 → 转写 → 文字插回你说话前的那个窗口 |
 | **⌥Space** | 切换录音。按一下开始长录音，再按一下 → 转写 → 插回 |
-| **面向说话**（默认关） | 戴着 AirPods 转向 Mac，听到你开口才开始录音，转开 3 秒，或说完停顿 3 秒 → 转写 → 插回 → 按回车发送 |
+| **面向说话**（实验功能，默认关） | 戴着 AirPods 转向 Mac，听到你开口才开始录音，转开 3 秒，或说完停顿 3 秒 → 转写 → 插回 → 按回车发送 |
 
-「面向说话」在设置窗或菜单栏里打开，默认只在 WTome 在前台时用。正对着 Mac 打几个字，或点「我现在正对着 Mac」，
+「面向说话」在设置窗的「实验功能」里打开（开着时菜单栏里能随手关），默认只在 WTome 在前台时用。正对着 Mac 打几个字，或点「我现在正对着 Mac」，
 它才知道哪边是 Mac。没听到说话就什么都不做；说话时碰了键盘鼠标或换了 App，文字照样插进去，只是不发送；读不到输入框内容的地方（终端）默认不按回车。
 它只看头的方向，不知道你在哪：在别的房间朝着同一个方向，也算面向。
 
-两个快捷键都可以改（`shortcuts.json` 的 `overlayHold` / `toggleRecording`）。
+两个快捷键都可以在设置窗的「说话」里改（存在 `shortcuts.json` 的 `overlayHold` / `toggleRecording`）。
 除此之外没有别的手势。
 
 ### 加工：转写完再过一遍模型
@@ -120,9 +120,9 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
 | `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |
-| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--no-permissions` `--key-field` |
+| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--facing on/off` `--no-permissions` `--key-field` |
 | `--notch-shot <目录>` | 刘海的每种状态各画一张（有刘海、没刘海） |
-| `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` |
+| `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` `--facing on/off` |
 | `--menu-dump` | 托盘菜单的实际结构 |
 
 ---

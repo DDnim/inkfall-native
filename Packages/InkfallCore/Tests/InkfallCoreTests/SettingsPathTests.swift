@@ -11,8 +11,16 @@ final class SettingsPathTests: XCTestCase {
 
     func testDefaultsReadAsASentence() {
         XCTAssertEqual(SettingsStep.allCases.map { text($0).text },
-                       ["右 ⌥ · 右 ⌥ Space", "关着", "本机 · 中文", "轻度整理 · Groq", "粘回说话时的窗口", "两项都给了"])
+                       ["右 ⌥ · 右 ⌥ Space", "本机 · 中文", "轻度整理 · Groq", "粘回说话时的窗口", "关着", "两项都给了"])
         XCTAssertFalse(SettingsStep.allCases.contains { text($0).broken })
+    }
+
+    /// 实验功能不混在每句话都要走的那条路里，默认也不开。
+    func testExperimentsStayOffThePath() {
+        XCTAssertEqual(SettingsStep.path, [.speak, .transcription, .processing, .landing])
+        XCTAssertEqual(SettingsStep.experiments, [.facing])
+        XCTAssertFalse(AppSettings().faceToTalkEnabled)
+        XCTAssertEqual(Set(SettingsStep.path + SettingsStep.experiments + [.permissions]), Set(SettingsStep.allCases), "每一页都要有入口")
     }
 
     /// 缺辅助功能会弄坏三步，每一步都要自己说出来。

@@ -185,6 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         // 界面取证：画成 PNG，不需要屏幕录制权限。加 `--light` / `--dark` 固定明暗。
+        if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
+        if let raw = arguments.firstIndex(of: "--facing").flatMap({ arguments[safe: $0 + 1] }) {
+            store.readOnly = true
+            store.settings.faceToTalkEnabled = raw == "on"
+        }
         if let index = arguments.firstIndex(of: "--page-shot") {
             runPageShot(page: arguments[safe: index + 1] ?? "", path: arguments[safe: index + 2] ?? "/tmp/inkfall-page.png")
             return
@@ -236,8 +241,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         // 菜单自测：把托盘菜单（含模型子菜单）的实际结构打出来。
-        if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
         if arguments.contains("--menu-dump") {
+            // 和点开时一样重建一遍。
+            if let menu = statusItem?.menu { menuNeedsUpdate(menu) }
             selfTest = true
             emit("托盘菜单：")
             for item in statusItem?.menu?.items ?? [] {
@@ -409,17 +415,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                                          accessibilityDescription: "需要处理")
         }
         menu.addItem(.separator())
-        let on = store.settings.faceToTalkEnabled
-        let status = head.summary + (head.offset.map { "，偏了 \(abs($0))°" } ?? "")
-        add("面向说话", on ? status : nil, #selector(toggleFacing)).state = on ? .on : .off
-        if on, head.state != .lost { _ = add("我现在正对着 Mac", nil, #selector(calibrateFacing)) }
-        menu.addItem(.separator())
+        // 实验功能：在设置里打开了才出现，在这里可以随手关掉。
+        if store.settings.faceToTalkEnabled {
+            let status = head.summary + (head.offset.map { "，偏了 \(abs($0))°" } ?? "")
+            add("面向说话（实验）", status, #selector(turnOffFacing)).state = .on
+            if head.state != .lost { _ = add("我现在正对着 Mac", nil, #selector(calibrateFacing)) }
+            menu.addItem(.separator())
+        }
         _ = add("设置…", nil, #selector(showSettings), key: ",")
         _ = add("退出 Inkfall", nil, #selector(quit), key: "q")
     }
 
-    @objc private func toggleFacing() {
-        store.settings.faceToTalkEnabled.toggle()
+    @objc private func turnOffFacing() {
+        store.settings.faceToTalkEnabled = false
         store.save()
     }
 
@@ -441,7 +449,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let mode = TranscriptionMode(rawValue: raw) { store.settings.transcriptionMode = mode }
         if let raw = arguments.firstIndex(of: "--preset").flatMap({ arguments[safe: $0 + 1] }),
            let preset = PostProcessingPreset(rawValue: raw) { store.settings.postProcessingPreset = preset }
-        if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
         KeyEntry.opensField = arguments.contains("--key-field")
         if page.hasPrefix("onboarding") {
             showOnboarding(step: OnboardingView.Step(rawValue: (Int(page.suffix(1)) ?? 1) - 1) ?? .permissions)
