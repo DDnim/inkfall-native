@@ -246,10 +246,9 @@ struct ProcessingPage: View {
         let missing = model.keys.isMissing(current)
         let why = mode == .local ? "本机只做转写，所以这里另选一家。整理时文字会发给它。"
             : mode == .cohere ? "Cohere 只做转写，所以这里另选一家。" : "和转写用同一家。"
-        return SettingRow(title: "用谁来整理", note: missing ? "\(current.label) 还没有 key，先用基础整理。" : why,
-                          noteColor: missing ? Ink.warn : Ink.text2) {
-            HStack(spacing: 10) {
-                KeyEntry(provider: current, fieldWidth: 120, dots: false)
+        return VStack(spacing: 0) {
+            SettingRow(title: "用谁来整理", note: missing ? "\(current.label) 还没有 key，先用基础整理。" : why,
+                       noteColor: missing ? Ink.warn : Ink.text2) {
                 if mode == .local || mode == .cohere {
                     Picker("用谁来整理", selection: model.binding(\.postProcessingProvider)) {
                         ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
@@ -259,6 +258,7 @@ struct ProcessingPage: View {
                     Text(current.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.text)
                 }
             }
+            SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
         }
     }
 }

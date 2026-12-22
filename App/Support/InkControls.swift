@@ -199,13 +199,13 @@ extension View {
 /// 单独抽出来是为了 `@State` —— 每敲一个字不该把整份设置写一次盘。
 struct KeyEntry: View {
     let provider: CloudProvider
-    var fieldWidth: CGFloat = 170
-    /// 旁边已经写了「key 已存好」时就不用再画圆点。
-    var dots = true
 
     @State private var input = ""
     @State private var error: String?
-    @State private var replacing = false
+    @State private var replacing = KeyEntry.opensField
+    @FocusState private var focused: Bool
+    /// 自测与取证用：已经有 key 时也直接露出输入框。
+    @MainActor static var opensField = false
     private var keys: APIKeyStore { .shared }
 
     var body: some View {
@@ -216,17 +216,16 @@ struct KeyEntry: View {
                     Text(APIKeyNormalization.environmentVariableName(provider))
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.text2)
                 } else if keys.isConfigured(provider), !replacing {
-                    if dots {
-                        Text(verbatim: "••••••••••••").font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.ok)
-                            .accessibilityLabel("已存好")
-                    } else {
-                        Text("key 已存好").font(.system(size: 13)).foregroundStyle(Ink.ok)
-                    }
+                    Text(verbatim: "••••••••••••").font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.ok)
+                        .accessibilityLabel("已存好")
                     Button("换一个") { replacing = true }.buttonStyle(.ink)
                 } else {
                     SecureField("粘贴 key", text: $input)
                         .font(.system(size: 12, design: .monospaced))
-                        .inkField().frame(width: fieldWidth)
+                        .inkField().frame(width: 170)
+                        .focused($focused)
+                        // 点了「换一个」就是要粘，光标直接放进去。
+                        .onAppear { if replacing { focused = true } }
                         .onSubmit(commit)
                     Button("保存", action: commit).buttonStyle(.ink)
                         .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)

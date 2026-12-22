@@ -120,7 +120,7 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
 | `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |
-| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--no-permissions` |
+| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--no-permissions` `--key-field` |
 | `--notch-shot <目录>` | 刘海的每种状态各画一张（有刘海、没刘海） |
 | `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` |
 | `--menu-dump` | 托盘菜单的实际结构 |

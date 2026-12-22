@@ -442,6 +442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let raw = arguments.firstIndex(of: "--preset").flatMap({ arguments[safe: $0 + 1] }),
            let preset = PostProcessingPreset(rawValue: raw) { store.settings.postProcessingPreset = preset }
         if arguments.contains("--no-permissions") { permissions.pretendMissing = Set(Permission.allCases) }
+        KeyEntry.opensField = arguments.contains("--key-field")
         if page.hasPrefix("onboarding") {
             showOnboarding(step: OnboardingView.Step(rawValue: (Int(page.suffix(1)) ?? 1) - 1) ?? .permissions)
         } else {
@@ -1664,6 +1665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         selfTest = true
         store.readOnly = true
         store.settings.transcriptionMode = .cohere
+        KeyEntry.opensField = true
         hub.show(page: .transcription)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [hub] in
             func fields(_ view: NSView) -> [NSTextField] {
@@ -1692,7 +1694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let ok = field.stringValue == "selftest-key"
             board.clearContents()
             if !saved.isEmpty { board.writeObjects(saved) }
-            emit(ok ? "✅ ⌘V 粘进了 key 输入框" : "❌ 没粘进去（\(field.stringValue.count) 个字）")
+            emit(ok ? "✅ ⌘V 粘进了 key 输入框" : "❌ 没粘进去（\(field.stringValue.count) 个字，窗口有焦点=\(window.isKeyWindow)）")
             Log.flush()
             exit(ok ? 0 : 1)
         }
