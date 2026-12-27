@@ -20,7 +20,7 @@ trap 'rm -rf "$work"' EXIT
 git clone -q --no-hardlinks . "$work/src"
 cd "$work/src"
 xcodegen generate -q
-echo "构建 $version（Release，arm64）…"
+echo "构建 ${version}（Release，arm64）…"
 xcodebuild -project InkfallNative.xcodeproj -scheme InkfallNative -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$work/dd" \
   ARCHS=arm64 CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
@@ -49,7 +49,7 @@ codesign --verify --strict "$app" || fail "签名不对"
 signed="$(codesign -d --entitlements - "$app" 2>/dev/null)"
 [[ "$signed" == *com.apple.security.device.audio-input* ]] || fail "少了麦克风的 entitlement"
 built="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
-[ "$built" = "$version" ] || fail "App 里的版本是 $built，不是 $version"
+[ "$built" = "$version" ] || fail "App 里的版本是 ${built}，不是 $version"
 if grep -rqaF -e "$(id -un)" -e "$(id -F)" "$app"; then fail "App 里有这台 Mac 的用户名"; fi
 
 cp scripts/first-open.txt "$work/dmg/第一次打开.txt"
