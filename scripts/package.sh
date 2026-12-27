@@ -52,7 +52,7 @@ built="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Con
 [ "$built" = "$version" ] || fail "App 里的版本是 ${built}，不是 $version"
 if grep -rqaF -e "$(id -un)" -e "$(id -F)" "$app"; then fail "App 里有这台 Mac 的用户名"; fi
 
-cp scripts/first-open.txt "$work/dmg/第一次打开.txt"
+cp scripts/first-open.txt "$work/dmg/README.txt"
 ln -s /Applications "$work/dmg/Applications"
 out="$root/build/release"
 mkdir -p "$out"
