@@ -1,0 +1,24 @@
+把 Inkfall 拖进 Applications，再从那里打开。
+
+Inkfall 还没有经过 Apple 公证，第一次打开会被 macOS 拦住：
+1. 双击 Inkfall，在提示里点「完成」。
+2. 打开「系统设置 › 隐私与安全性」，往下找到 Inkfall，点「仍要打开」。
+只需要做一次。
+
+--
+
+Drag Inkfall into Applications and open it from there.
+
+Inkfall is not notarized by Apple yet, so macOS blocks it the first time:
+1. Double-click Inkfall and click Done in the warning.
+2. Open System Settings > Privacy & Security, scroll down to Inkfall and click Open Anyway.
+You only need to do this once.
+
+--
+
+Inkfall を Applications にドラッグして、そこから開いてください。
+
+Apple の公証をまだ受けていないため、最初の 1 回は macOS に止められます。
+1. Inkfall をダブルクリックし、警告で「完了」を押す。
+2. 「システム設定 › プライバシーとセキュリティ」を下へスクロールし、Inkfall の「このまま開く」を押す。
+この操作は最初の 1 回だけです。

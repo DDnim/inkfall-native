@@ -8,7 +8,7 @@
 
 > **状态：减法版重构中（2026-09-23 起）。** 桌面端只保留两个快捷键功能，
 > 其余（落笔笔记、贾维斯、问助手、截图、本地集成 API）已整体砍掉。
-> 自动更新、本地化还没接，现在要用只能自己构建，见 [构建](#构建)。
+> 自动更新、本地化还没接：新版要自己下载，界面只有中文。
 > 范围见 milestone [减法版](https://github.com/DDnim/inkfall-native/milestone/7)。
 
 ---
@@ -58,6 +58,15 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。
 
 ---
 
+## 安装
+
+需要 macOS 14+、Apple 芯片的 Mac。
+
+1. 从 [Releases](https://github.com/DDnim/inkfall-native/releases/latest) 下载 `Inkfall-<版本>.dmg`，把 Inkfall 拖进 Applications。
+2. 还没有经过 Apple 公证，第一次打开会被拦：先双击一次，再到「系统设置 › 隐私与安全性」点「仍要打开」。
+
+第一次启动会带你给权限（麦克风、辅助功能），再选在本机还是云端转写。
+
 ## 构建
 
 需要 macOS 14+、Xcode（Swift 6）、[XcodeGen](https://github.com/yonaskolb/XcodeGen)。
@@ -86,6 +95,17 @@ CDHash 都变，辅助功能授权会随之失效** —— 每改一行都要重
 麦克风 entitlement 必须声明在 **`project.yml` 的 `entitlements.properties`** 里
 （XcodeGen 会重写 entitlements 文件，手写进文件的键会被静默清空；而少了它，
 签名构建的麦克风会被 macOS 直接拒绝**且不弹任何提示**）。
+
+### 发版
+
+改 `project.yml` 的 `MARKETING_VERSION`，提交，然后：
+
+```sh
+scripts/package.sh   # → build/release/Inkfall-<版本>.dmg 和 .sha256
+gh release create v<版本> build/release/Inkfall-<版本>.dmg*
+```
+
+脚本在 `/private/tmp` 里克隆再构建，因为 Swift 会把源码的绝对路径（带用户名）编进二进制；查到用户名就中止。
 
 ### 测试
 
