@@ -2,7 +2,7 @@
 
 落音 Inkfall 的 macOS 客户端 —— **原生 Swift / SwiftUI**。按住一个键说话，
 文字落回你刚才那个窗口。转写可以在本机跑（推理运行时编译进二进制，不需要
-另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / Cohere（只做转写）。转写完可以再过一遍模型**加工**（云端 API）。
+另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter / Cohere（只做转写）。转写完可以再过一遍模型**加工**（云端 API）。
 
 这个仓库是 `inkfall-app`（Tauri 2 / Rust + WebView）的重写，目标是取代它。
 
@@ -31,7 +31,7 @@
 ### 加工：转写完再过一遍模型
 
 九个预设（基础整理 / 轻度整理 / 清理口语 / 润色表达 / 简短总结 / 邮件 /
-笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini 的 API（key 存钥匙串；
+笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini / OpenRouter 的 API（key 存钥匙串；
 Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整理」页里选，
 每种预设各记各的；能选的型号都在 `ProviderModels`。
 
@@ -54,6 +54,8 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整
   鉴权与配额问题不会被静默重试。
 - **加工会把文字发出去**（如果你开了云端 API）。只想要本地的话，
   把预设设成「基础整理」——那一档一个字节都不出机器。
+- **选了 OpenRouter 时多经过一家**：音频和文字先到 OpenRouter，再由它转给运行
+  那个型号的公司。跑开源型号的往往不是做型号的那家，由 OpenRouter 挑。
 - 设置与模型权重都在 `~/Library/Application Support/app.inkfall.native/`。
   录音只在内存里过一遍，转写完即丢，不落盘。
 
