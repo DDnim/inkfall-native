@@ -32,7 +32,8 @@
 
 九个预设（基础整理 / 轻度整理 / 清理口语 / 润色表达 / 简短总结 / 邮件 /
 笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini 的 API（key 存钥匙串；
-Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。
+Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整理」页里选，
+每种预设各记各的；能选的型号都在 `ProviderModels`。
 
 **「基础整理」是纯本地规则**（去口头禅、补标点），不联网也不要 key。
 录音短于 3 秒、不足 10 字、或者根本没配 key 时，都会自动退回
@@ -136,7 +137,7 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--cloud-transcribe-test <wav> [--mode …]` | 云端转写：key、地址、multipart、解析、降级 |
 | `--loop-test <wav> <file>` | 右⌥ 按住 → 外放 → 松开 → 转写 → 粘回文本编辑 |
 | `--paste-test` / `--autopaste-test` | 三层插入 / 剪贴板卫生与降级 |
-| `--process-test [文本]` | 九个预设的提示词 + 真发一次加工请求；`--preset <名>` 可覆盖 |
+| `--process-test [文本]` | 九个预设的提示词 + 真发一次加工请求；`--preset <名>`、`--provider <名>`、`--model <型号>` 可覆盖 |
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
 | `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |

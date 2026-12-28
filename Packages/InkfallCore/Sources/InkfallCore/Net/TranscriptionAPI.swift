@@ -16,8 +16,6 @@ public enum TranscriptionAPI {
     public static let cohereMaxAudioBytes = 25_000_000
     /// 单请求超时 45 s（spec/01 常数表）。
     public static let requestTimeout: TimeInterval = 45
-    /// 转写的温度是 0（spec/05 §6.5）—— Gemini 那条路用。
-    public static let geminiTemperature = 0.0
 
     public static let openAIEndpoint = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
     public static let groqEndpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
@@ -82,27 +80,23 @@ public enum TranscriptionAPI {
     public static func model(for mode: TranscriptionMode, settings: AppSettings) -> String {
         switch mode {
         case .openai:
-            return ProviderModels.openAITranscription.contains(settings.selectedOpenAiModel)
-                ? settings.selectedOpenAiModel : "gpt-4o-mini-transcribe"
+            return ProviderModels.openAITranscription.orDefault(settings.selectedOpenAiModel)
         case .groq:
-            return ProviderModels.groqTranscription.contains(settings.selectedGroqModel)
-                ? settings.selectedGroqModel : "whisper-large-v3-turbo"
+            return ProviderModels.groqTranscription.orDefault(settings.selectedGroqModel)
         case .gemini:
-            return ProviderModels.gemini.contains(settings.selectedGeminiModel)
-                ? settings.selectedGeminiModel : "gemini-3.1-flash-lite-preview"
+            return ProviderModels.geminiTranscription.orDefault(settings.selectedGeminiModel)
         case .cohere:
-            return ProviderModels.cohereTranscription.contains(settings.selectedCohereModel)
-                ? settings.selectedCohereModel : "cohere-transcribe-2.0"
+            return ProviderModels.cohereTranscription.orDefault(settings.selectedCohereModel)
         case .local:
             return settings.selectedLocalModelId
         }
     }
 
     /// `verbose_json` 才带 `language` 字段回来（会话语言锁定靠它）。
-    /// OpenAI 只有 whisper-1 支持；gpt-4o-*-transcribe 传了会 400。Groq 全支持。
-    public static func supportsVerboseJSON(provider: CloudProvider, model: String) -> Bool {
+    /// gpt-transcribe 不支持，它在普通 json 里用 `languages` 报（见 `parse`）。Groq 全支持。
+    public static func supportsVerboseJSON(provider: CloudProvider) -> Bool {
         switch provider {
-        case .openai: return model == "whisper-1"
+        case .openai: return false
         case .groq: return true
         case .gemini: return false
         // Cohere 也收 verbose_json，但 `language` 只是把请求里的值原样还回来
@@ -151,7 +145,9 @@ public enum TranscriptionAPI {
             return cohereForm(model: model, key: key, audio: audio, language: language, boundary: boundary)
         case .gemini(let model, let key):
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
-                  let body = geminiBody(audio: audio, languageInstruction: languageInstruction) else {
+                  let body = model == ProviderModels.geminiDedicatedTranscription
+                      ? geminiDedicatedBody(audio: audio, language: language)
+                      : geminiBody(audio: audio, languageInstruction: languageInstruction) else {
                 throw Failure.malformedResponse
             }
             return Prepared(url: url,
@@ -166,8 +162,9 @@ public enum TranscriptionAPI {
                                   boundary: String) -> Prepared {
         var form = MultipartForm(boundary: boundary)
         form.addField("model", model)
-        if let language { form.addField("language", language) }
-        if supportsVerboseJSON(provider: provider, model: model) {
+        // gpt-transcribe 只认复数的 `languages[]`，不能再发 `language`。
+        if let language { form.addField(provider == .openai ? "languages[]" : "language", language) }
+        if supportsVerboseJSON(provider: provider) {
             form.addField("response_format", "verbose_json")
         }
         let prompt = vocabularyPrompt(vocabulary)
@@ -244,8 +241,20 @@ public enum TranscriptionAPI {
                                      "data": audio.data.base64EncodedString()]],
                 ],
             ]],
-            "generationConfig": ["temperature": geminiTemperature],
         ]
+        return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    }
+
+    /// 专用转写型号：只收音频，不发提示词；语言写成带地区的代码，省掉就是自动检测。
+    static func geminiDedicatedBody(audio: RecordedAudio, language: String?) -> Data? {
+        var payload: [String: Any] = [
+            "contents": [["parts": [["inline_data": ["mime_type": audio.mimeType,
+                                                     "data": audio.data.base64EncodedString()]]]]],
+        ]
+        let codes = ["zh": "cmn-Hans-CN", "en": "en-US", "ja": "ja-JP"]
+        if let code = language.flatMap({ codes[$0] }) {
+            payload["generationConfig"] = ["audioTranscriptionConfig": ["languageCodes": [code]]]
+        }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
     }
 
@@ -274,6 +283,7 @@ public enum TranscriptionAPI {
             guard !text.isEmpty else { throw Failure.emptyTranscript(route.errorLabel) }
             let language = (object["language"] as? String)
                 ?? (object["detectedLanguage"] as? String)
+                ?? soleLanguage(object["languages"])
             return Parsed(text: text, language: language)
         case .gemini:
             let text: String
@@ -286,6 +296,13 @@ public enum TranscriptionAPI {
             }
             return Parsed(text: text, language: nil)
         }
+    }
+
+    /// gpt-transcribe 的 `"languages": [{"code": "zh"}]`。夹着说几种语言时不算数：
+    /// 语言锁定要的是「这一段就是这种」。
+    private static func soleLanguage(_ raw: Any?) -> String? {
+        guard let list = raw as? [[String: Any]], list.count == 1 else { return nil }
+        return list[0]["code"] as? String
     }
 
 }

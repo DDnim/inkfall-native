@@ -18,9 +18,9 @@ public struct PostProcessingPresetModelConfig: Codable, Sendable, Equatable {
         let fast = preset.prefersFastModel
         return .init(
             provider: .openai,
-            openaiModel: fast ? "gpt-4o-mini" : "gpt-4.1",
-            groqModel: fast ? "openai/gpt-oss-20b" : "qwen/qwen3-32b",
-            geminiModel: fast ? "gemini-3.1-flash-lite-preview" : "gemini-3-flash-preview"
+            openaiModel: ProviderModels.postProcessingDefault(.openai, fast: fast),
+            groqModel: ProviderModels.postProcessingDefault(.groq, fast: fast),
+            geminiModel: ProviderModels.postProcessingDefault(.gemini, fast: fast)
         )
     }
 }
@@ -48,10 +48,10 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var openAiProviderEnabled = false
     public var groqProviderEnabled = false
     public var geminiProviderEnabled = false
-    public var selectedOpenAiModel = "gpt-4o-mini-transcribe"
-    public var selectedGroqModel = "whisper-large-v3-turbo"
-    public var selectedGeminiModel = "gemini-3.1-flash-lite-preview"
-    public var selectedCohereModel = "cohere-transcribe-2.0"
+    public var selectedOpenAiModel = ProviderModels.openAITranscription[0]
+    public var selectedGroqModel = ProviderModels.groqTranscription[0]
+    public var selectedGeminiModel = ProviderModels.geminiTranscription[0]
+    public var selectedCohereModel = ProviderModels.cohereTranscription[0]
     public var selectedLocalModelId = "whisper-tiny"
     /// 引导里先用小模型，这一个在后台下，下好就换上；空串 = 没有在等的。
     /// 存盘是因为 1.5 GB 很可能要跨过一次退出才下得完。
@@ -79,9 +79,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var postProcessingProvider: CloudProvider = .groq
     public var postProcessingPreset: PostProcessingPreset = .light
     public var postProcessingPresetModels: [String: PostProcessingPresetModelConfig] = [:]
-    public var selectedOpenAiPostProcessModel = "gpt-4.1-mini"
-    public var selectedGroqPostProcessModel = "openai/gpt-oss-20b"
-    public var selectedGeminiPostProcessModel = "gemini-3.1-flash-lite-preview"
+    public var selectedOpenAiPostProcessModel = ProviderModels.postProcessing(.openai)[0]
+    public var selectedGroqPostProcessModel = ProviderModels.postProcessing(.groq)[0]
+    public var selectedGeminiPostProcessModel = ProviderModels.postProcessing(.gemini)[0]
     public var customPostProcessingPrompt = ""
     public var processingMemoryContext = ""
 
@@ -201,27 +201,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     /// 把非法/过期的值收拾回合法状态。load 与 save 两侧都要跑。
     public mutating func sanitize() {
-        if !ProviderModels.openAITranscription.contains(selectedOpenAiModel) {
-            selectedOpenAiModel = "gpt-4o-mini-transcribe"
-        }
-        if !ProviderModels.openAIPostProcess.contains(selectedOpenAiPostProcessModel) {
-            selectedOpenAiPostProcessModel = "gpt-4.1-mini"
-        }
-        if !ProviderModels.groqTranscription.contains(selectedGroqModel) {
-            selectedGroqModel = "whisper-large-v3-turbo"
-        }
-        if !ProviderModels.groqPostProcess.contains(selectedGroqPostProcessModel) {
-            selectedGroqPostProcessModel = "openai/gpt-oss-20b"
-        }
-        if !ProviderModels.gemini.contains(selectedGeminiModel) {
-            selectedGeminiModel = "gemini-3.1-flash-lite-preview"
-        }
-        if !ProviderModels.cohereTranscription.contains(selectedCohereModel) {
-            selectedCohereModel = "cohere-transcribe-2.0"
-        }
-        if !ProviderModels.gemini.contains(selectedGeminiPostProcessModel) {
-            selectedGeminiPostProcessModel = "gemini-3.1-flash-lite-preview"
-        }
+        selectedOpenAiModel = ProviderModels.openAITranscription.orDefault(selectedOpenAiModel)
+        selectedGroqModel = ProviderModels.groqTranscription.orDefault(selectedGroqModel)
+        selectedGeminiModel = ProviderModels.geminiTranscription.orDefault(selectedGeminiModel)
+        selectedCohereModel = ProviderModels.cohereTranscription.orDefault(selectedCohereModel)
+        selectedOpenAiPostProcessModel = ProviderModels.postProcessing(.openai).orDefault(selectedOpenAiPostProcessModel)
+        selectedGroqPostProcessModel = ProviderModels.postProcessing(.groq).orDefault(selectedGroqPostProcessModel)
+        selectedGeminiPostProcessModel = ProviderModels.postProcessing(.gemini).orDefault(selectedGeminiPostProcessModel)
         if preferredTranscriptionLanguages.isEmpty {
             preferredTranscriptionLanguages = [.zh, .en, .ja]
         }
@@ -250,9 +236,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         for preset in PostProcessingPreset.allCases {
             let d = PostProcessingPresetModelConfig.default(for: preset)
             var cfg = postProcessingPresetModels[preset.rawValue] ?? d
-            if !ProviderModels.openAIPostProcess.contains(cfg.openaiModel) { cfg.openaiModel = d.openaiModel }
-            if !ProviderModels.groqPostProcess.contains(cfg.groqModel) { cfg.groqModel = d.groqModel }
-            if !ProviderModels.gemini.contains(cfg.geminiModel) { cfg.geminiModel = d.geminiModel }
+            if !ProviderModels.postProcessing(.openai).contains(cfg.openaiModel) { cfg.openaiModel = d.openaiModel }
+            if !ProviderModels.postProcessing(.groq).contains(cfg.groqModel) { cfg.groqModel = d.groqModel }
+            if !ProviderModels.postProcessing(.gemini).contains(cfg.geminiModel) { cfg.geminiModel = d.geminiModel }
             postProcessingPresetModels[preset.rawValue] = cfg
         }
 
