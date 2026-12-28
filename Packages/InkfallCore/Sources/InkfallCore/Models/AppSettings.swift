@@ -47,10 +47,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// （见 `PostProcessingPolicy`），所以开着不会让任何人踩坑；
     /// 而默认关会让「填了 key 却什么都没变」成为第一个必踩的坑。
     public var postProcessingEnabled = true
-    /// 默认 Groq：加工是高频小请求，它的 gpt-oss-20b 又快又便宜。
-    /// 走云端转写时这个值会被 `sanitize()` 对齐到转写供应商，
-    /// 本地转写时保留独立选择（这也是目前唯一跑得通的组合）。
-    public var postProcessingProvider: CloudProvider = .groq
+    /// 整理和转写用同一家。跟着的那家不会整理（本机、Cohere）时，用 `postProcessingPick`。
+    public var postProcessingFollows = true
+    /// 单独选的那一家；没选过就是 Groq（加工是高频小请求，它的 gpt-oss-20b 又快又便宜）。
+    /// 真正在用的是 `postProcessingProvider`，别直接看这个。
+    public var postProcessingPick: CloudProvider = .groq
     public var postProcessingPreset: PostProcessingPreset = .light
     /// 每种整理方式、每家供应商选了哪个型号：预设 → 供应商 → 型号。同样只记选过的。
     public var postProcessingModels: [String: [String: String]] = [:]
@@ -106,7 +107,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case transcriptionLanguageMode, fixedTranscriptionLanguage, preferredTranscriptionLanguages
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
-        case postProcessingEnabled, postProcessingProvider, postProcessingPreset
+        case postProcessingEnabled, postProcessingFollows, postProcessingPick, postProcessingPreset
         case postProcessingModels
         case customPostProcessingPrompt, processingMemoryContext
         case faceToTalkEnabled, faceLeaveSeconds, facePauseSeconds, faceAngleDegrees
@@ -120,11 +121,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// 那时还有 `selected…PostProcessModel` 三个，存了但从来没有生效过，不搬。
     private enum OldKey: String, CodingKey {
         case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedCohereModel
-        case postProcessingPresetModels
+        case postProcessingPresetModels, postProcessingProvider
     }
 
-    private mutating func adoptOldModelChoices(from decoder: Decoder) {
+    private mutating func adoptOldFields(from decoder: Decoder) {
         guard let c = try? decoder.container(keyedBy: OldKey.self) else { return }
+        // 那时整理一定和转写同一家，只有转写那家不会整理时才是单独选的 —— 正好是「跟着，跟不了用这家」。
+        if let old = try? c.decode(CloudProvider.self, forKey: .postProcessingProvider) { postProcessingPick = old }
         if transcriptionModels.isEmpty {
             let fields: [(CloudProvider, OldKey)] = [(.openai, .selectedOpenAiModel), (.groq, .selectedGroqModel),
                                                      (.gemini, .selectedGeminiModel), (.cohere, .selectedCohereModel)]
@@ -171,10 +174,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
         transcriptionReplacements = f(.transcriptionReplacements, transcriptionReplacements)
 
         postProcessingEnabled = f(.postProcessingEnabled, postProcessingEnabled)
-        postProcessingProvider = f(.postProcessingProvider, postProcessingProvider)
+        postProcessingFollows = f(.postProcessingFollows, postProcessingFollows)
+        postProcessingPick = f(.postProcessingPick, postProcessingPick)
         postProcessingPreset = f(.postProcessingPreset, postProcessingPreset)
         postProcessingModels = f(.postProcessingModels, postProcessingModels)
-        adoptOldModelChoices(from: decoder)
+        adoptOldFields(from: decoder)
         customPostProcessingPrompt = f(.customPostProcessingPrompt, customPostProcessingPrompt)
         processingMemoryContext = f(.processingMemoryContext, processingMemoryContext)
 
@@ -232,11 +236,29 @@ public struct AppSettings: Codable, Sendable, Equatable {
             !$0.key.trimmingCharacters(in: .whitespaces).isEmpty && $0.key != $0.value
         }
 
-        // 一个操作者驱动整条流水线：加工供应商跟随转写供应商。
-        // 只会转写的（本机、Cohere）是例外 —— 它们没法加工，所以保留独立选择。
-        if let provider = transcriptionMode.cloudProviderForSelfTest,
-           CloudProvider.postProcessing.contains(provider) { postProcessingProvider = provider }
-        if !CloudProvider.postProcessing.contains(postProcessingProvider) { postProcessingProvider = .groq }
+        if !CloudProvider.postProcessing.contains(postProcessingPick) { postProcessingPick = .groq }
+    }
+
+    // MARK: - 整理用谁
+
+    /// 整理能跟着的那一家：转写用的、而且会整理的。没有就是 nil，只能单独选。
+    public var followableProvider: CloudProvider? {
+        transcriptionMode.cloudProviderForSelfTest.flatMap { CloudProvider.postProcessing.contains($0) ? $0 : nil }
+    }
+
+    /// 真正拿来整理的那一家。写它等于单独选一家。
+    public var postProcessingProvider: CloudProvider {
+        get { postProcessingFollows ? followableProvider ?? postProcessingPick : postProcessingPick }
+        set { postProcessingChoice = newValue }
+    }
+
+    /// 「用谁来整理」选着的那一项；nil = 和转写同一家。
+    public var postProcessingChoice: CloudProvider? {
+        get { postProcessingFollows && followableProvider != nil ? nil : postProcessingPick }
+        set {
+            postProcessingFollows = newValue == nil
+            if let newValue { postProcessingPick = newValue }
+        }
     }
 
     /// 某家转写用哪个型号。存着的不在表里就用默认。

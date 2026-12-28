@@ -231,26 +231,26 @@ struct ProcessingPage: View {
         "deepseek/deepseek-v4.1-flash": L("最便宜"),
     ] }
 
-    /// 整理跟着转写用同一家；只会转写的（本机、Cohere）才要另选。
+    /// 默认和转写同一家，也可以单独选。转写那家不会整理（本机、Cohere）时没有「同一家」这一项。
     private var provider: some View {
         let speech = model.settings.transcriptionMode.cloudProviderForSelfTest
-        let follows = speech.map(CloudProvider.postProcessing.contains) ?? false
+        let same = model.settings.followableProvider
         let current = model.settings.postProcessingProvider
         let preset = model.settings.postProcessingPreset
         let missing = model.keys.isMissing(current)
-        let why = follows ? L("和转写用同一家。")
+        let why = same != nil ? (model.settings.postProcessingChoice == nil ? L("换了转写，这里跟着换。") : L("单独选的，换了转写也不变。"))
             : speech.map { L("\($0.label) 只做转写，所以这里另选一家。") } ?? L("本机只做转写，所以这里另选一家。整理时文字会发给它。")
         return VStack(spacing: 0) {
             SettingRow(title: L("用谁来整理"), note: missing ? L("\(current.label) 还没有 key，先用基础整理。") : why,
                        noteColor: missing ? Ink.warn : Ink.text2) {
-                if !follows {
-                    Picker(L("用谁来整理"), selection: model.binding(\.postProcessingProvider)) {
-                        ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
+                Picker(L("用谁来整理"), selection: model.binding(\.postProcessingChoice)) {
+                    if let same {
+                        Text(L("和转写同一家（\(same.label)）")).tag(CloudProvider?.none)
+                        Divider()
                     }
-                    .labelsHidden().fixedSize()
-                } else {
-                    Text(current.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.text)
+                    ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag(CloudProvider?.some($0)) }
                 }
+                .labelsHidden().fixedSize()
             }
             SettingRow(title: L("模型"), note: L("只用在「\(preset.label)」上，别的整理方式各记各的。"),
                        ruled: false, minHeight: 40) {

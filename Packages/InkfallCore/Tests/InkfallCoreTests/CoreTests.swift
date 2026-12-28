@@ -297,20 +297,6 @@ final class SettingsDecodingTests: XCTestCase {
         }
     }
 
-    /// 一个操作者驱动整条流水线；local 是例外。
-    func testSanitizeAlignsProcessingProviderWithTranscription() {
-        var s = AppSettings()
-        s.transcriptionMode = .gemini
-        s.postProcessingProvider = .openai
-        s.sanitize()
-        XCTAssertEqual(s.postProcessingProvider, .gemini)
-
-        s.transcriptionMode = .local
-        s.postProcessingProvider = .groq
-        s.sanitize()
-        XCTAssertEqual(s.postProcessingProvider, .groq, "本地不能加工，保留独立选择")
-    }
-
 }
 
 // MARK: - 快捷键

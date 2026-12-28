@@ -56,6 +56,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 - 决策一律走 `PostProcessingPolicy.decide` + `PostProcessingCoordinator`，
   **两个手势共用同一个实例**。分开写过一次，结果是降级提示、缺 key 的处理、
   日志格式三处各写一遍，然后慢慢长歪 —— 而这一层的分支只在真机上看得见。
+- 整理用哪一家只看 `postProcessingProvider`（算出来的：跟着转写，或单独选的）。
+  别直接读 `postProcessingPick`，它可能是很久以前选的。
 - 预设的提示词是 **verbatim 区块**：逐字复制，不要凭记忆重写。
 - **加工失败绝不能丢文字**：一律回落本地 basic 润色。鉴权/额度问题要浮出来，
   网络/5xx 才算「降级」。
