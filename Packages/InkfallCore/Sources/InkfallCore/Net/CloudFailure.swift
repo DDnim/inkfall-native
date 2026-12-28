@@ -47,6 +47,7 @@ public enum CloudFailureKind: Sendable, Equatable {
         case .auth where provider == .openrouter && status == 403 && !human.isEmpty:
             return L("\(provider.label) 没有放行（403）：\(human)")
         case .auth where provider == .custom: return L("自定义地址要一把有效的 key（\(status)）")
+        case .auth where provider == .qwen: return L("Qwen 拒绝了这把 key（\(status)）—— 检查 key 和地区，两地的 key 不通用")
         case .auth: return rejected
         // xAI 对写错的 key 回 400，不是 401。
         case .other where provider == .xai && status == 400 && code.contains("API key"): return rejected

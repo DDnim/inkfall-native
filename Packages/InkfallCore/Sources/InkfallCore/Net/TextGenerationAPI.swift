@@ -23,7 +23,7 @@ public enum TextGenerationAPI {
     /// 只会转写的没有。
     static func wire(_ provider: CloudProvider) -> Wire? {
         switch provider {
-        case .openai, .groq, .openrouter, .deepseek: return .responses
+        case .openai, .groq, .openrouter, .deepseek, .qwen: return .responses
         case .mistral: return .chat   // 它的 /responses 还是预览
         case .custom: return .chat    // 各种服务器都有的只有这一条
         case .anthropic: return .messages
@@ -65,6 +65,8 @@ public enum TextGenerationAPI {
             return URL(string: "https://api.deepseek.com/responses")
         case .mistral:
             return URL(string: "https://api.mistral.ai/v1/chat/completions")
+        case .qwen:
+            return URL(string: "https://\(settings.qwenRegion.host)/compatible-mode/v1/responses")
         case .custom:
             return (try? CustomServer(settings.customAddress))?.url
         case .anthropic:
@@ -82,7 +84,7 @@ public enum TextGenerationAPI {
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .mistral:
+        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .mistral, .qwen:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .custom:
             var headers = ["Content-Type": "application/json"]
@@ -107,6 +109,8 @@ public enum TextGenerationAPI {
                 "input": input,
             ]
             if let effort = reasoningEffort(model: model) { request["reasoning"] = ["effort": effort] }
+            // 阿里云默认把回答存起来，给下一轮对话用。我们没有下一轮。
+            if provider == .qwen { request["store"] = false }
             payload = request
         case .chat:
             payload = chatBody(model: model, instructions: instructions, input: input,
@@ -167,6 +171,7 @@ public enum TextGenerationAPI {
         case "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
              "qwen/qwen3.8-flash", "mistralai/mistral-small-2603", "mistral-small-2603": return "none"
         case "mistral-large-4-0": return "low"   // 只收 low / medium / high，默认 high
+        case "qwen3.8-flash", "qwen4-max": return "none"   // 默认是 xhigh / high
         case "gpt-6.2-sol": return "low"   // 传 none 会被拒
         case _ where model.contains("gpt-oss"): return "low"   // 只收 low / medium / high
         default: return nil

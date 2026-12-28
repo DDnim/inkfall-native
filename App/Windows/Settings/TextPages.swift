@@ -82,7 +82,7 @@ struct TranscriptionPage: View {
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
-        case .openai, .gemini, .deepseek, .anthropic, .mistral, .custom: return nil
+        case .openai, .gemini, .deepseek, .anthropic, .mistral, .qwen, .custom: return nil
         }
     }
 
@@ -233,12 +233,14 @@ struct ProcessingPage: View {
         "deepseek-flash": L("快"), "deepseek-v4-pro": L("更强"),
         "claude-haiku-5-5": L("快"), "claude-sonnet-5-6": L("更强，慢一些"),
         "mistral-small-2603": L("快"), "mistral-large-4-0": L("更强，慢一些"),
+        "qwen3.8-flash": L("快"), "qwen4-max": L("更强"),
     ] }
 
     private static func note(_ p: CloudProvider) -> String? {
         switch p {
         case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
         case .deepseek: return DeepSeekPeak.note()
+        case .qwen: return L("阿里云的 Qwen，key 在百炼控制台拿。")
         case .openai, .groq, .gemini, .cohere, .xai, .anthropic, .mistral, .custom: return nil
         }
     }
@@ -266,6 +268,14 @@ struct ProcessingPage: View {
                     }
                 }
                 .labelsHidden().fixedSize()
+            }
+            if current == .qwen {
+                SettingRow(title: L("地区"), note: L("选开 key 时的那个地区，两地的 key 不通用。"), ruled: false, minHeight: 40) {
+                    Picker(L("地区"), selection: model.binding(\.qwenRegion)) {
+                        ForEach(QwenRegion.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
             }
             if current == .custom { customServer } else { modelRow(current, preset) }
             SettingRow(title: "API key", note: current.needsKey ? nil : L("服务器不要 key 就空着。"),

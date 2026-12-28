@@ -82,7 +82,7 @@ public enum TranscriptionAPI {
         // 文档写的是「检测到的**或请求的**语言」，没请求时各家还回什么没写，拿不准就不要。
         // 而且 qwen 那个型号收到 verbose_json 会 400。
         case .openrouter: return false
-        case .deepseek, .anthropic, .mistral, .custom: return false
+        case .deepseek, .anthropic, .mistral, .qwen, .custom: return false
         // 没有这个参数：回来的 JSON 里总带着检测到的语言。
         case .xai: return false
         }
@@ -134,7 +134,7 @@ public enum TranscriptionAPI {
         case .xai:
             return xaiForm(model: model, key: key, audio: audio, language: language,
                            vocabulary: vocabulary, boundary: boundary)
-        case .deepseek, .anthropic, .mistral, .custom:
+        case .deepseek, .anthropic, .mistral, .qwen, .custom:
             throw Failure.unsupported
         case .gemini:
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
@@ -330,7 +330,7 @@ public enum TranscriptionAPI {
                 ?? (object["detectedLanguage"] as? String)
                 ?? soleLanguage(object["languages"])
             return Parsed(text: text, language: language)
-        case .deepseek, .anthropic, .mistral, .custom:
+        case .deepseek, .anthropic, .mistral, .qwen, .custom:
             throw Failure.unsupported
         case .gemini:
             let text: String

@@ -55,6 +55,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var postProcessingPreset: PostProcessingPreset = .light
     /// 每种整理方式、每家供应商选了哪个型号：预设 → 供应商 → 型号。同样只记选过的。
     public var postProcessingModels: [String: [String: String]] = [:]
+    /// Qwen 的 key 是在哪个地区开的。
+    public var qwenRegion: QwenRegion = .singapore
     /// 「自定义地址」填的，原样存着；用的时候走 `CustomServer`。
     public var customAddress = ""
     /// 「自定义地址」的型号，每种整理方式都用它。
@@ -124,7 +126,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
         case postProcessingEnabled, postProcessingFollows, postProcessingPick, postProcessingPreset
-        case postProcessingModels, customAddress, customModel
+        case postProcessingModels, qwenRegion, customAddress, customModel
         case customPostProcessingPrompt, processingMemoryContext
         case faceToTalkEnabled, faceLeaveSeconds, facePauseSeconds, faceAngleDegrees
         case faceAutoSend, faceSendsUnreadable, faceOnlyApp
@@ -194,6 +196,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         postProcessingPick = f(.postProcessingPick, postProcessingPick)
         postProcessingPreset = f(.postProcessingPreset, postProcessingPreset)
         postProcessingModels = f(.postProcessingModels, postProcessingModels)
+        qwenRegion = f(.qwenRegion, qwenRegion)
         customAddress = f(.customAddress, customAddress)
         customModel = f(.customModel, customModel)
         adoptOldFields(from: decoder)
