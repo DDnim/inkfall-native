@@ -265,7 +265,7 @@ struct ProcessingPage: View {
                     }
                     ForEach(CloudProvider.postProcessing, id: \.self) { p in
                         if p == .custom { Divider() }
-                        Text(p == .custom ? L("自定义地址（Ollama、LM Studio 等）") : p.label).tag(CloudProvider?.some(p))
+                        Text(p == .custom ? L("自定义地址（Ollama 等）") : p.label).tag(CloudProvider?.some(p))
                     }
                 }
                 .labelsHidden().fixedSize()
@@ -312,7 +312,7 @@ struct ProcessingPage: View {
         let (note, bad) = addressNote
         return VStack(spacing: 0) {
             SettingRow(title: L("地址"), note: note, noteColor: bad ? Ink.warn : Ink.text2, ruled: false, minHeight: 40) {
-                field("http://localhost:11434", L("地址"), \.customAddress)
+                field(L("例：http://localhost:11434"), L("地址"), \.customAddress)
             }
             SettingRow(title: L("模型"), note: L("每种整理方式都用它。名字照服务器上的写。"), ruled: false, minHeight: 40) {
                 field(L("例：qwen3:8b"), L("模型"), \.customModel)
