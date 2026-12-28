@@ -47,8 +47,8 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。整理默认和转写用
 
 ### 界面语言
 
-简体中文、English、日本語。默认跟随系统（三种都不是就用英文），在设置窗左下角的地球图标里换，马上生效。
-第一次用时，「说的语言」也跟着系统语言走。
+简体中文、English、日本語。默认跟随系统（三种都不是就用英文），在引导的右上角或设置窗左下角的地球图标里换，马上生效。
+第一次用时，「说的语言」也跟着系统语言（或引导里选的）走。
 
 界面文字在代码里写中文，外面套 `L("…")`；英文和日文在 `InkfallCore/Localization/UIStrings.swift`。
 漏翻、忘了套 `L`、没人用的译文都由 `LocalizationTests` 拦下。日志、自测输出和提示词不翻。
@@ -127,7 +127,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**229 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**246 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证

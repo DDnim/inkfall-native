@@ -36,10 +36,13 @@ struct OnboardingView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // 换了语言就把这一步的字重写一遍；走到第几步、填了什么都在外面这层，不会丢。
+            .id(model.settings.appLanguage)
             footer
         }
         .padding(.horizontal, 56).padding(.top, 58).padding(.bottom, 32)
         .background(Ink.bg)
+        .overlay(alignment: .topTrailing) { language.padding(.top, 16).padding(.trailing, 20) }
         .frame(width: Self.size.width, height: Self.size.height)
         .ignoresSafeArea()
         .onAppear {
@@ -52,6 +55,24 @@ struct OnboardingView: View {
             }
         }
         .onDisappear { permissions.stopPolling() }
+    }
+
+    /// 一开始跟着系统的语言；每一步的右上角都能换。
+    private var language: some View {
+        LanguageMenu(selection: Binding(
+            get: { model.settings.appLanguage },
+            set: { model.settings.chooseLanguageInOnboarding($0, preferredLanguages: Locale.preferredLanguages) })) {
+            HStack(spacing: 6) {
+                Image(systemName: "globe").font(.system(size: 12, weight: .semibold))
+                Text(verbatim: model.store.uiLanguage.name).font(.system(size: 13))
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(Ink.text2)
+            .padding(.horizontal, 10).frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .fixedSize()
+        .accessibilityValue(model.store.uiLanguage.name)
     }
 
     private func heading(_ title: String, _ lead: String) -> some View {
