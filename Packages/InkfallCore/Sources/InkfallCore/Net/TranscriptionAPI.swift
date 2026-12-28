@@ -27,6 +27,8 @@ public enum TranscriptionAPI {
         case noAudio
         case audioTooLarge
         case malformedResponse
+        /// 这家没有接转写。设置里选不到，只防写错。
+        case unsupported
         case emptyTranscript(String)
         /// 状态码是 200，错误写在响应体里。
         case service(String, String)
@@ -35,7 +37,7 @@ public enum TranscriptionAPI {
             switch self {
             case .noAudio: return L("没有音频")
             case .audioTooLarge: return L("音频超过 25 MB")
-            case .malformedResponse: return L("响应解析失败")
+            case .malformedResponse, .unsupported: return L("响应解析失败")
             case .emptyTranscript(let label): return L("\(label) 返回了空转写")
             case .service(let label, let message): return L("\(label) 没有转写成：\(message)")
             }
@@ -79,6 +81,7 @@ public enum TranscriptionAPI {
         // 文档写的是「检测到的**或请求的**语言」，没请求时各家还回什么没写，拿不准就不要。
         // 而且 qwen 那个型号收到 verbose_json 会 400。
         case .openrouter: return false
+        case .deepseek: return false
         }
     }
 
@@ -125,6 +128,8 @@ public enum TranscriptionAPI {
             guard audio.data.count <= decimalMaxAudioBytes else { throw Failure.audioTooLarge }
             return openRouterForm(model: model, key: key, audio: audio, language: language,
                                   vocabulary: vocabulary, boundary: boundary)
+        case .deepseek:
+            throw Failure.unsupported
         case .gemini:
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
                   let body = model == ProviderModels.geminiDedicatedTranscription
@@ -302,6 +307,8 @@ public enum TranscriptionAPI {
                 ?? (object["detectedLanguage"] as? String)
                 ?? soleLanguage(object["languages"])
             return Parsed(text: text, language: language)
+        case .deepseek:
+            throw Failure.unsupported
         case .gemini:
             let text: String
             do {

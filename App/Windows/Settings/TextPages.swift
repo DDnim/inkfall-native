@@ -5,7 +5,7 @@ import InkfallCore
 
 struct TranscriptionPage: View {
     @Bindable var model: HubModel
-    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .openrouter]
+    private static let providers = CloudProvider.transcription
 
     private var provider: CloudProvider? { model.settings.transcriptionMode.cloudProviderForSelfTest }
 
@@ -16,7 +16,7 @@ struct TranscriptionPage: View {
                     guard local != (provider == nil) else { return }
                     // 已经配了 key 的优先；一个都没配就默认 Groq（又快又便宜）。
                     let preferred = Self.providers.first(where: model.keys.isConfigured) ?? .groq
-                    model.settings.transcriptionMode = local ? .local : preferred.transcriptionMode
+                    model.settings.transcriptionMode = local ? .local : preferred.transcriptionMode ?? .groq
                 }
             }
             if provider == nil { local } else { cloud }
@@ -36,7 +36,7 @@ struct TranscriptionPage: View {
         ChoiceList {
             ForEach(Self.providers, id: \.self) { p in
                 ChoiceRow(title: p.label, isOn: p == provider, first: p == Self.providers.first,
-                          pick: { model.settings.transcriptionMode = p.transcriptionMode }) { keyState(p) }
+                          pick: { model.settings.transcriptionMode = p.transcriptionMode ?? .local }) { keyState(p) }
                 if p == provider { details(p) }
             }
         }
@@ -81,7 +81,7 @@ struct TranscriptionPage: View {
         case .cohere: return L("会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。")
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
-        case .openai, .gemini: return nil
+        case .openai, .gemini, .deepseek: return nil
         }
     }
 
@@ -229,7 +229,16 @@ struct ProcessingPage: View {
         "openai/gpt-oss-20b": L("最快"), "openai/gpt-oss-120b": L("更强"),
         "gemini-3.5-flash-lite": L("快"), "gemini-helium": L("更强"),
         "deepseek/deepseek-v4.1-flash": L("最便宜"),
+        "deepseek-flash": L("快"), "deepseek-v4-pro": L("更强"),
     ] }
+
+    private static func note(_ p: CloudProvider) -> String? {
+        switch p {
+        case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
+        case .deepseek: return DeepSeekPeak.note()
+        case .openai, .groq, .gemini, .cohere: return nil
+        }
+    }
 
     /// 默认和转写同一家，也可以单独选。转写那家不会整理（本机、Cohere）时没有「同一家」这一项。
     private var provider: some View {
@@ -265,8 +274,8 @@ struct ProcessingPage: View {
                 .labelsHidden().fixedSize()
             }
             SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
-            if current == .openrouter {
-                NoteText(L("文字先到 OpenRouter，再转给运行这个型号的公司。"))
+            if let note = Self.note(current) {
+                NoteText(note)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2).padding(.bottom, 12)
             }
         }

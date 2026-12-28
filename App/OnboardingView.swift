@@ -231,7 +231,7 @@ struct OnboardingView: View {
                     return
                 }
                 key = ""
-                model.settings.transcriptionMode = provider.transcriptionMode
+                if let mode = provider.transcriptionMode { model.settings.transcriptionMode = mode }
             } else {
                 model.settings.transcriptionMode = .local
                 model.models.setUpLocal()

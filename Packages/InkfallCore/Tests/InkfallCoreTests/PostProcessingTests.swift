@@ -327,6 +327,7 @@ final class TextGenerationAPITests: XCTestCase {
         let expected = ["gpt-6-luna": "none", "gpt-6.1-terra": "none", "gpt-6.2-sol": "low",
                         "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low",
                         "deepseek/deepseek-v4.1-flash": "none", "anthropic/claude-haiku-5.5": "none",
+                        "deepseek-flash": "none", "deepseek-v4-pro": "none",
                         "qwen/qwen3.8-flash": "none", "mistralai/mistral-small-2603": "none"]
         for provider in CloudProvider.postProcessing where provider != .gemini {
             for model in ProviderModels.postProcessing(provider) {
