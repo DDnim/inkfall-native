@@ -146,7 +146,7 @@ final class APIKeyStore {
 
     enum KeyStoreFailure: LocalizedError {
         case keychainWriteFailed
-        var errorDescription: String? { "写入钥匙串失败" }
+        var errorDescription: String? { L("写入钥匙串失败") }
     }
 
     private func adopt(_ value: String?, for provider: CloudProvider) {

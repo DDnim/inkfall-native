@@ -83,6 +83,18 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// 还没有 settings.json 时的设置：说的语言跟着系统，系统语言不在三种里就自动检测。
+    public static func firstRun(preferredLanguages: [String]) -> AppSettings {
+        var settings = AppSettings()
+        let first = TranscriptionLanguage.detected(preferredLanguages.first)
+        if let first, [.zh, .en, .ja].contains(first) {
+            settings.fixedTranscriptionLanguage = first
+        } else if !preferredLanguages.isEmpty {
+            settings.transcriptionLanguageMode = .auto
+        }
+        return settings
+    }
+
     // MARK: - 容错解码
 
     private enum K: String, CodingKey {

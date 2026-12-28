@@ -56,7 +56,7 @@ enum PostProcessor {
         guard let url = TextGenerationAPI.endpoint(provider: provider, model: model),
               let body = TextGenerationAPI.body(provider: provider, model: model,
                                                 instructions: instructions, input: input) else {
-            return .failure(.init(kind: .other, message: "请求构造失败"))
+            return .failure(.init(kind: .other, message: L("请求构造失败")))
         }
 
         var request = URLRequest(url: url)

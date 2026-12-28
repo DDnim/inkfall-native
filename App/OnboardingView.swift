@@ -68,19 +68,19 @@ struct OnboardingView: View {
 
     private var permissionStep: some View {
         VStack(alignment: .leading, spacing: 0) {
-            heading("按住\(holdKey) 说话，松手，\n文字落在光标处", "先给两个权限，它才听得到键、录得到音。")
-            permissionRow(.accessibility, "听到快捷键，把文字粘回你在用的窗口。", ruled: false)
-            permissionRow(.microphone, "录你说的话。", ruled: true)
+            heading(L("按住\(holdKey) 说话，松手，\n文字落在光标处"), L("先给两个权限，它才听得到键、录得到音。"))
+            permissionRow(.accessibility, L("听到快捷键，把文字粘回你在用的窗口。"), ruled: false)
+            permissionRow(.microphone, L("录你说的话。"), ruled: true)
         }
     }
 
     private func permissionRow(_ p: Permission, _ why: String, ruled: Bool) -> some View {
         SettingRow(title: p.title, note: why, ruled: ruled, minHeight: 72) {
             if permissions.isGranted(p) {
-                Text("已打开").font(.system(size: 13)).foregroundStyle(Ink.ok)
+                Text(L("已打开")).font(.system(size: 13)).foregroundStyle(Ink.ok)
             } else {
                 let asks = p == .microphone && permissions.canAskForMicrophone
-                Button(asks ? "允许" : "打开系统设置") { permissions.request(p) }
+                Button(asks ? L("允许") : L("打开系统设置")) { permissions.request(p) }
                     .buttonStyle(InkButtonStyle(primary: p == .accessibility))
             }
         }
@@ -90,22 +90,22 @@ struct OnboardingView: View {
 
     private var transcriptionStep: some View {
         VStack(alignment: .leading, spacing: 0) {
-            heading("声音在哪里变成文字", "以后在设置里随时能换。")
+            heading(L("声音在哪里变成文字"), L("以后在设置里随时能换。"))
             ChoiceList {
-                ChoiceRow(title: "在这台 Mac 上", note: localNote, isOn: !cloud, first: true, minHeight: 66) { cloud = false }
-                ChoiceRow(title: "在云端", note: "不用下载，要有 Cohere、Groq、OpenAI、Gemini 或 OpenRouter 的 key。",
+                ChoiceRow(title: L("在这台 Mac 上"), note: localNote, isOn: !cloud, first: true, minHeight: 66) { cloud = false }
+                ChoiceRow(title: L("在云端"), note: L("不用下载，要有 Cohere、Groq、OpenAI、Gemini 或 OpenRouter 的 key。"),
                           isOn: cloud, minHeight: 66) { cloud = true }
             }
             if cloud {
                 HStack(spacing: 8) {
                     if hasKey {
-                        Text("\(provider.label) 的 key 已存好").font(.system(size: 13)).foregroundStyle(Ink.ok)
+                        Text(L("\(provider.label) 的 key 已存好")).font(.system(size: 13)).foregroundStyle(Ink.ok)
                         Spacer()
                     } else {
-                        SecureField("粘贴 key", text: $key).font(.system(size: 12, design: .monospaced))
+                        SecureField(L("粘贴 key"), text: $key).font(.system(size: 12, design: .monospaced))
                             .inkField(height: 32).onSubmit(next)
                     }
-                    Picker("哪一家", selection: $provider) {
+                    Picker(L("哪一家"), selection: $provider) {
                         ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .openrouter], id: \.self) { Text($0.label).tag($0) }
                     }
                     .labelsHidden().fixedSize()
@@ -113,7 +113,7 @@ struct OnboardingView: View {
                 .padding(.top, 14)
                 if let keyError { NoteText(keyError, color: Ink.warn).padding(.top, 6) }
                 if provider == .openrouter {
-                    NoteText("声音先到 OpenRouter，再转给运行型号的公司。").padding(.top, 6)
+                    NoteText(L("声音先到 OpenRouter，再转给运行型号的公司。")).padding(.top, 6)
                 }
             }
         }
@@ -123,8 +123,8 @@ struct OnboardingView: View {
     private var hasKey: Bool { model.keys.isConfigured(provider) }
     private var localReady: Bool { model.models.selected?.downloaded ?? false }
     private var localNote: String {
-        localReady ? "声音不出机器，不要 key。\(model.models.selected?.model.name ?? "模型") 已经下好了。"
-                   : "声音不出机器，不要 key。先用 75 MB 的小模型，1.5 GB 的在后台下好再换上。"
+        localReady ? L("声音不出机器，不要 key。\(model.models.selected?.model.name ?? L("模型")) 已经下好了。")
+                   : L("声音不出机器，不要 key。先用 75 MB 的小模型，1.5 GB 的在后台下好再换上。")
     }
 
     // MARK: - 3 试一句
@@ -132,7 +132,7 @@ struct OnboardingView: View {
     private var trialStep: some View {
         let recording = notch.visible && notch.state == .recording
         return VStack(alignment: .leading, spacing: 0) {
-            heading("试一句", "按住键盘上的\(holdKey)，说点什么，再松手。")
+            heading(L("试一句"), L("按住键盘上的\(holdKey)，说点什么，再松手。"))
             // 真的输入框：文字走和平时一模一样的路粘进来。
             TextEditor(text: $said)
                 .font(.system(size: 17)).lineSpacing(6).foregroundStyle(Ink.text)
@@ -142,7 +142,7 @@ struct OnboardingView: View {
                 .frame(height: 124)
                 .background(Ink.card, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.line))
-                .accessibilityLabel("文字会落在这里")
+                .accessibilityLabel(L("文字会落在这里"))
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     ForEach(Array(model.store.shortcuts.overlayHold.caps.enumerated()), id: \.offset) {
@@ -150,7 +150,7 @@ struct OnboardingView: View {
                     }
                 }
                 NoteText(hint.0, color: hint.1 ? Ink.warn : Ink.text2)
-                if retry { Button("再下一次") { model.models.resumePending() }.buttonStyle(.ink) }
+                if retry { Button(L("再下一次")) { model.models.resumePending() }.buttonStyle(.ink) }
             }
             .padding(.top, 20)
         }
@@ -163,20 +163,20 @@ struct OnboardingView: View {
 
     private var hint: (String, Bool) {
         if waitingForModel {
-            if let error = model.models.lastError, model.models.busy == nil { return ("没下载成功：\(error)", true) }
-            return ("小模型还在下载，\(Int((model.models.selected?.progress ?? 0) * 100))%，下好就能试", false)
+            if let error = model.models.lastError, model.models.busy == nil { return (L("没下载成功：\(error)"), true) }
+            return (L("小模型还在下载，\(Int((model.models.selected?.progress ?? 0) * 100))%，下好就能试"), false)
         }
         if notch.visible {
             if let line = notch.line {
-                return ([line, notch.detail].compactMap { $0 }.joined(separator: "，"), notch.state != .success)
+                return ([line, notch.detail].compactMap { $0 }.joined(separator: L("，")), notch.state != .success)
             }
             switch notch.state {
-            case .recording: return ("在听，说完松手", false)
-            case .transcribing, .processing: return ("正在变成文字", false)
+            case .recording: return (L("在听，说完松手"), false)
+            case .transcribing, .processing: return (L("正在变成文字"), false)
             default: break
             }
         }
-        return said.isEmpty ? ("说一句今天要做的事", false) : ("就是这样。以后 Inkfall 待在菜单栏里。", false)
+        return said.isEmpty ? (L("说一句今天要做的事"), false) : (L("就是这样。以后 Inkfall 待在菜单栏里。"), false)
     }
 
     // MARK: - 底部
@@ -188,10 +188,10 @@ struct OnboardingView: View {
                     InkDrop().fill(s == step ? Ink.accent : Ink.off).frame(width: 10, height: 13)
                 }
             }
-            .accessibilityElement().accessibilityLabel("第 \(step.rawValue + 1) 步，共 \(Step.allCases.count) 步")
+            .accessibilityElement().accessibilityLabel(L("第 \(step.rawValue + 1) 步，共 \(Step.allCases.count) 步"))
             Spacer()
             if let back = Step(rawValue: step.rawValue - 1) {
-                Button("上一步") { step = back }.buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(Ink.text2)
+                Button(L("上一步")) { step = back }.buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(Ink.text2)
                     .padding(.trailing, 6)
             }
             Button(nextTitle, action: next).buttonStyle(.inkBig)
@@ -202,11 +202,11 @@ struct OnboardingView: View {
 
     private var nextTitle: String {
         switch step {
-        case .permissions: return "继续"
+        case .permissions: return L("继续")
         case .transcription:
-            if cloud { return hasKey ? "继续" : "保存并继续" }
-            return localReady ? "继续" : "下载并继续"
-        case .trial: return "开始用"
+            if cloud { return hasKey ? L("继续") : L("保存并继续") }
+            return localReady ? L("继续") : L("下载并继续")
+        case .trial: return L("开始用")
         }
     }
 

@@ -61,7 +61,7 @@ final class ShortcutCapture {
     private func finish(_ slot: ShortcutRecorder.Slot, _ shortcut: Shortcut, _ caution: String?) {
         var config = store.shortcuts
         guard config.conflictingSlot(shortcut, skip: slot == .hold ? "overlayHold" : "toggleRecording") == nil else {
-            message = (slot, "\(shortcut.compactLabel) 已经给另一个用了")
+            message = (slot, L("\(shortcut.compactLabel) 已经给另一个用了"))
             return
         }
         switch slot {

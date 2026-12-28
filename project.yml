@@ -5,6 +5,8 @@ options:
     macOS: "14.0"
   createIntermediateGroups: true
   minimumXcodeGenVersion: "2.38"
+  # 系统语言三种都不是时用英文。
+  developmentLanguage: en
 
 settings:
   base:

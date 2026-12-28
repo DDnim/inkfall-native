@@ -33,11 +33,11 @@ actor LocalTranscriber {
 
         var errorDescription: String? {
             switch self {
-            case .unknownModel(let id): return "未知的本地模型：\(id)"
-            case .unreadableAudio: return "音频读不出来"
+            case .unknownModel(let id): return L("未知的本地模型：\(id)")
+            case .unreadableAudio: return L("音频读不出来")
             case .noSpeech(let raw):
-                return raw.isEmpty ? "模型没输出文字（这段可能真的没有人说话）"
-                                   : "整段被判为幻觉：\(raw.prefix(40))"
+                return raw.isEmpty ? L("模型没输出文字（这段可能真的没有人说话）")
+                                   : L("整段被判为幻觉：\(raw.prefix(40))")
             }
         }
     }

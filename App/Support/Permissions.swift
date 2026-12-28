@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import ApplicationServices
 import CoreGraphics
+import InkfallCore
 
 /// 两个 TCC 权限的检测、请求与设置面板跳转。
 ///
@@ -15,16 +16,16 @@ public enum Permission: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .accessibility: return "辅助功能"
-        case .microphone: return "麦克风"
+        case .accessibility: return L("辅助功能")
+        case .microphone: return L("麦克风")
         }
     }
 
     /// 用来做什么；没给之前会怎样。
     public var why: String {
         switch self {
-        case .accessibility: return "用来听到快捷键，并把文字粘回去。没给之前，按键没有反应，文字只能放进剪贴板。"
-        case .microphone: return "录你说的话。用本机转写时，声音不离开这台 Mac。"
+        case .accessibility: return L("用来听到快捷键，并把文字粘回去。没给之前，按键没有反应，文字只能放进剪贴板。")
+        case .microphone: return L("录你说的话。用本机转写时，声音不离开这台 Mac。")
         }
     }
 

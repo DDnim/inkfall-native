@@ -14,8 +14,8 @@ public enum APIKeyNormalization {
 
         public var errorDescription: String? {
             switch self {
-            case .empty(let provider): return "\(provider.label) 的 key 是空的"
-            case .groqFormat: return "不像是 Groq key —— 应该以 gsk_ 开头"
+            case .empty(let provider): return L("\(provider.label) 的 key 是空的")
+            case .groqFormat: return L("不像是 Groq key —— 应该以 gsk_ 开头")
             }
         }
     }

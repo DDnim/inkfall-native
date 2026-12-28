@@ -59,20 +59,20 @@ public struct ShortcutRecorder: Sendable {
         switch slot {
         case .hold:
             // 按住的键不会被吞掉，普通键按住就会往窗口里一直打字。
-            guard plain == nil else { return .rejected("按住说话只能用修饰键，比如右 ⌥、Fn，或两个一起按") }
+            guard plain == nil else { return .rejected(L("按住说话只能用修饰键，比如右 ⌥、Fn，或两个一起按")) }
             if modifiers.count == 1, ![Keycode.rightOption, Keycode.fn].contains(modifiers[0].keycode) {
-                return .rejected("\(shortcut.compactLabel) 平时一直在用，单独按会误触。再加一个，或用右 ⌥、Fn")
+                return .rejected(L("\(shortcut.compactLabel) 平时一直在用，单独按会误触。再加一个，或用右 ⌥、Fn"))
             }
             let fn = modifiers.contains { $0.keycode == Keycode.fn }
-            return .done(shortcut, caution: fn ? "系统设置 → 键盘里，把「按下 🌐 键时」改成「无操作」，不然会一起触发" : nil)
+            return .done(shortcut, caution: fn ? L("系统设置 → 键盘里，把「按下 🌐 键时」改成「无操作」，不然会一起触发") : nil)
         case .toggle:
-            guard let plain else { return .rejected("切换录音要带一个普通键，比如 Space") }
+            guard let plain else { return .rejected(L("切换录音要带一个普通键，比如 Space")) }
             // 只加 ⇧ 等于打大写字母，和不加一样会吃掉正常输入。
             if modifiers.allSatisfy({ $0.keycode == 56 }), !Self.functionKeys.keys.contains(plain.keycode) {
-                return .rejected("只用 \(shortcut.compactLabel) 会挡住打字，再加 ⌘、⌥ 或 ⌃")
+                return .rejected(L("只用 \(shortcut.compactLabel) 会挡住打字，再加 ⌘、⌥ 或 ⌃"))
             }
             return .done(shortcut, caution: ShortcutsConfig.isSystemReserved(shortcut)
-                         ? "macOS 也在用这个组合，可能会先被它拿走" : nil)
+                         ? L("macOS 也在用这个组合，可能会先被它拿走") : nil)
         }
     }
 
@@ -110,6 +110,6 @@ public struct ShortcutRecorder: Sendable {
     private static func label(_ key: UInt16, _ characters: String) -> String {
         if let name = named[key] ?? functionKeys[key] { return name }
         let text = characters.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)).uppercased()
-        return text.isEmpty ? "键 \(key)" : text
+        return text.isEmpty ? L("键 \(key)") : text
     }
 }

@@ -35,30 +35,34 @@ public struct OverlayNotice: Sendable, Equatable {
         guard let remark, outcome != .nothingToPaste else { return notice }
         notice.state = .error
         notice.line = notice.line ?? landed(appName)
-        notice.detail = [notice.detail, remark].compactMap { $0 }.joined(separator: "；")
+        notice.detail = [notice.detail, remark].compactMap { $0 }.joined(separator: L("；"))
         return notice
     }
 
-    private static func landed(_ appName: String?) -> String { appName.map { "已粘回 \($0)" } ?? "已粘贴" }
+    private static func landed(_ appName: String?) -> String { appName.map { L("已粘回 \($0)") } ?? L("已粘贴") }
 
     private static func place(_ outcome: PasteOutcome, appName: String?,
                               sending: AutoSend.Decision?) -> OverlayNotice {
-        let copied = "已复制到剪贴板"
+        let copied = L("已复制到剪贴板")
         switch outcome {
         case .inserted, .insertedRefocus:
             guard let sending, let why = AutoSend.whyNot(sending) else {
                 return OverlayNotice(.success, sent: sending == .send)
             }
-            return OverlayNotice(.success, landed(appName) + "，没有发送", detail: why)
+            return OverlayNotice(.success, L("\(landed(appName))，没有发送"), detail: why)
         // 用户自己选的「只放进剪贴板」，是正常结果。
         case .disabled: return OverlayNotice(.success, copied)
         case .noTarget: return OverlayNotice(.cancelled, copied)
-        case .targetClosed: return OverlayNotice(.cancelled, copied, detail: appName.map { "\($0) 已退出" } ?? "那个窗口已经关了")
-        case .accessibilityDenied: return OverlayNotice(.error, copied, detail: "没有辅助功能权限，粘不回去")
-        case .failedCopied: return OverlayNotice(.cancelled, copied, detail: appName.map { "没能粘回 \($0)" } ?? "没能粘回去")
-        case .nothingToPaste: return OverlayNotice(.cancelled, "没听清")
+        case .targetClosed: return OverlayNotice(.cancelled, copied, detail: appName.map { L("\($0) 已退出") } ?? L("那个窗口已经关了"))
+        case .accessibilityDenied: return OverlayNotice(.error, copied, detail: L("没有辅助功能权限，粘不回去"))
+        case .failedCopied: return OverlayNotice(.cancelled, copied, detail: appName.map { L("没能粘回 \($0)") } ?? L("没能粘回去"))
+        case .nothingToPaste: return OverlayNotice(.cancelled, L("没听清"))
         }
     }
+
+    /// 刘海右边的字。那一格只有 56 宽，译文要比设置里的同一个词短，所以单独成键。
+    public static var transcribing: String { L("转写", context: "刘海") }
+    public static var processing: String { L("整理", context: "刘海") }
 
     /// 刘海右边的计时。
     public static func clock(_ seconds: Int) -> String {

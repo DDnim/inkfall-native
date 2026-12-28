@@ -126,12 +126,12 @@ final class AudioRecorder: @unchecked Sendable {
 
         var description: String {
             switch self {
-            case .noInputDevice: return "没有可用的音频输入设备"
-            case .componentNotFound: return "找不到音频输入组件"
-            case .setup(let stage, let s): return "音频输入初始化失败（\(stage): \(s)）"
-            case .notInitialized: return "音频输入未初始化"
-            case .startFailed(let s): return "无法启动音频输入（\(s)）"
-            case .notRecording: return "当前没有正在进行的录音"
+            case .noInputDevice: return L("没有可用的音频输入设备")
+            case .componentNotFound: return L("找不到音频输入组件")
+            case .setup(let stage, let s): return L("音频输入初始化失败（\(stage): \(s)）")
+            case .notInitialized: return L("音频输入未初始化")
+            case .startFailed(let s): return L("无法启动音频输入（\(s)）")
+            case .notRecording: return L("当前没有正在进行的录音")
             }
         }
     }

@@ -217,21 +217,21 @@ struct KeyEntry: View {
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.text2)
                 } else if keys.isConfigured(provider), !replacing {
                     Text(verbatim: "••••••••••••").font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.ok)
-                        .accessibilityLabel("已存好")
-                    Button("换一个") { replacing = true }.buttonStyle(.ink)
+                        .accessibilityLabel(L("已存好"))
+                    Button(L("换一个")) { replacing = true }.buttonStyle(.ink)
                 } else {
-                    SecureField("粘贴 key", text: $input)
+                    SecureField(L("粘贴 key"), text: $input)
                         .font(.system(size: 12, design: .monospaced))
                         .inkField().frame(width: 170)
                         .focused($focused)
                         // 点了「换一个」就是要粘，光标直接放进去。
                         .onAppear { if replacing { focused = true } }
                         .onSubmit(commit)
-                    Button("保存", action: commit).buttonStyle(.ink)
+                    Button(L("保存"), action: commit).buttonStyle(.ink)
                         .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
                     if replacing {
-                        Button("删除") { keys.clear(provider); done() }.buttonStyle(.ink)
-                        Button("取消", action: done).buttonStyle(.ink)
+                        Button(L("删除")) { keys.clear(provider); done() }.buttonStyle(.ink)
+                        Button(L("取消"), action: done).buttonStyle(.ink)
                     }
                 }
             }
