@@ -82,7 +82,7 @@ struct TranscriptionPage: View {
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
-        case .openai, .gemini, .deepseek, .anthropic, .mistral: return nil
+        case .openai, .gemini, .deepseek, .anthropic, .mistral, .custom: return nil
         }
     }
 
@@ -239,7 +239,7 @@ struct ProcessingPage: View {
         switch p {
         case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
         case .deepseek: return DeepSeekPeak.note()
-        case .openai, .groq, .gemini, .cohere, .xai, .anthropic, .mistral: return nil
+        case .openai, .groq, .gemini, .cohere, .xai, .anthropic, .mistral, .custom: return nil
         }
     }
 
@@ -249,39 +249,87 @@ struct ProcessingPage: View {
         let same = model.settings.followableProvider
         let current = model.settings.postProcessingProvider
         let preset = model.settings.postProcessingPreset
-        let missing = model.keys.isMissing(current)
+        let gap = model.settings.processingGap(missingKeys: model.keys.isMissing(current) ? [current] : [])
         let why = same != nil ? (model.settings.postProcessingChoice == nil ? L("换了转写，这里跟着换。") : L("单独选的，换了转写也不变。"))
             : speech.map { L("\($0.label) 只做转写，所以这里另选一家。") } ?? L("本机只做转写，所以这里另选一家。整理时文字会发给它。")
         return VStack(spacing: 0) {
-            SettingRow(title: L("用谁来整理"), note: missing ? L("\(current.label) 还没有 key，先用基础整理。") : why,
-                       noteColor: missing ? Ink.warn : Ink.text2) {
+            SettingRow(title: L("用谁来整理"), note: gap.map(Self.before) ?? why,
+                       noteColor: gap == nil ? Ink.text2 : Ink.warn) {
                 Picker(L("用谁来整理"), selection: model.binding(\.postProcessingChoice)) {
                     if let same {
                         Text(L("和转写同一家（\(same.label)）")).tag(CloudProvider?.none)
                         Divider()
                     }
-                    ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag(CloudProvider?.some($0)) }
-                }
-                .labelsHidden().fixedSize()
-            }
-            SettingRow(title: L("模型"), note: L("只用在「\(preset.label)」上，别的整理方式各记各的。"),
-                       ruled: false, minHeight: 40) {
-                Picker(L("模型"), selection: Binding(
-                    get: { model.settings.postProcessingModel(for: preset) },
-                    set: { model.settings.setPostProcessingModel($0, for: preset) })) {
-                    ForEach(ProviderModels.postProcessing(current), id: \.self) { id in
-                        Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")
-                             + (ProviderModels.notRecommended.contains(id) ? L("（不推荐）") : "")).tag(id)
+                    ForEach(CloudProvider.postProcessing, id: \.self) { p in
+                        if p == .custom { Divider() }
+                        Text(p == .custom ? L("自定义地址（Ollama、LM Studio 等）") : p.label).tag(CloudProvider?.some(p))
                     }
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
+            if current == .custom { customServer } else { modelRow(current, preset) }
+            SettingRow(title: "API key", note: current.needsKey ? nil : L("服务器不要 key 就空着。"),
+                       ruled: false, minHeight: 40) { KeyEntry(provider: current) }
             if let note = Self.note(current) {
                 NoteText(note)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2).padding(.bottom, 12)
             }
         }
+    }
+
+    private static func before(_ gap: ProcessingGap) -> String {
+        if case .missingKey(let provider) = gap { return L("\(provider.label) 还没有 key，先用基础整理。") }
+        return L("填好之前，先用基础整理。")
+    }
+
+    private func modelRow(_ current: CloudProvider, _ preset: PostProcessingPreset) -> some View {
+        SettingRow(title: L("模型"), note: L("只用在「\(preset.label)」上，别的整理方式各记各的。"),
+                   ruled: false, minHeight: 40) {
+            Picker(L("模型"), selection: Binding(
+                get: { model.settings.postProcessingModel(for: preset) },
+                set: { model.settings.setPostProcessingModel($0, for: preset) })) {
+                ForEach(ProviderModels.postProcessing(current), id: \.self) { id in
+                    Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")
+                         + (ProviderModels.notRecommended.contains(id) ? L("（不推荐）") : "")).tag(id)
+                }
+            }
+            .labelsHidden().fixedSize()
+        }
+    }
+
+    private var customServer: some View {
+        let (note, bad) = addressNote
+        return VStack(spacing: 0) {
+            SettingRow(title: L("地址"), note: note, noteColor: bad ? Ink.warn : Ink.text2, ruled: false, minHeight: 40) {
+                field("http://localhost:11434", L("地址"), \.customAddress)
+            }
+            SettingRow(title: L("模型"), note: L("每种整理方式都用它。名字照服务器上的写。"), ruled: false, minHeight: 40) {
+                field(L("例：qwen3:8b"), L("模型"), \.customModel)
+            }
+        }
+    }
+
+    private func field(_ prompt: String, _ label: String, _ path: WritableKeyPath<AppSettings, String>) -> some View {
+        TextField(prompt, text: model.binding(path))
+            .font(.system(size: 12, design: .monospaced)).autocorrectionDisabled()
+            .inkField().frame(width: 270).accessibilityLabel(label)
+    }
+
+    /// 地址下面那句：不对就说哪里不对，对了就说文字会去哪儿。
+    private var addressNote: (String, Bool) {
+        let server: CustomServer
+        do { server = try CustomServer(model.settings.customAddress) } catch {
+            switch error {
+            case .empty: return (L("带不带 /v1 都行。"), false)
+            case .malformed: return (L("看不懂这个地址，例：http://localhost:11434"), true)
+            case .needsHTTPS: return (L("不在本机或局域网上的，要用 https。"), true)
+            }
+        }
+        if server.staysOnThisMac(model: model.settings.customModel) { return (L("文字留在这台 Mac 上。"), false) }
+        if server.goesToOllamaCloud(model: model.settings.customModel) {
+            return (L("这个型号在 Ollama 的云端跑，文字会离开这台 Mac。"), false)
+        }
+        return (L("文字会发到 \(server.host)。"), false)
     }
 }
 

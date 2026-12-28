@@ -1,3 +1,4 @@
 /* The system's permission prompts. They follow the macOS language, not the one picked in Inkfall. */
 "NSMicrophoneUsageDescription" = "Inkfall needs the microphone to record your voice and turn it into text.";
 "NSMotionUsageDescription" = "Face to talk uses your AirPods' head direction to tell whether you are facing this Mac.";
+"NSLocalNetworkUsageDescription" = "Inkfall connects to the tidying server you entered when it is on your local network.";

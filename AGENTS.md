@@ -58,6 +58,9 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
   日志格式三处各写一遍，然后慢慢长歪 —— 而这一层的分支只在真机上看得见。
 - 整理用哪一家只看 `postProcessingProvider`（算出来的：跟着转写，或单独选的）。
   别直接读 `postProcessingPick`，它可能是很久以前选的。
+- 自定义地址（`.custom`）：贴进来的写法、什么时候准用 http 都在 `CustomServer`（有单测）；还差什么由 `processingGap` 说，别在视图里另判。
+  放行 http 靠 `App/Info.plist` 的 `NSAllowsLocalNetworking`，它连公网 IP 也放，真正拦住的是 `CustomServer`。
+  「文字留在这台 Mac 上」只在 `staysOnThisMac` 为真时说。
 - 预设的提示词是 **verbatim 区块**：逐字复制，不要凭记忆重写。
 - **加工失败绝不能丢文字**：一律回落本地 basic 润色。鉴权/额度问题要浮出来，
   网络/5xx 才算「降级」。

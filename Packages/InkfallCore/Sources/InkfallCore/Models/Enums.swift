@@ -23,13 +23,15 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
     case anthropic
     /// 只接了加工。
     case mistral
+    /// 用户自己填地址的 OpenAI 兼容服务（Ollama、LM Studio……），只做加工。见 `CustomServer`。
+    case custom
     /// 做 Grok 的那家，只接了转写。
     case xai
 
     /// 能做转写的那几家，按设置页上的顺序。
     public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .openrouter]
-    /// 能做加工的那几家，按设置页上的顺序：最多人有 key 的在前，中转在后。
-    public static let postProcessing: [CloudProvider] = [.openai, .anthropic, .gemini, .groq, .deepseek, .mistral, .openrouter]
+    /// 能做加工的那几家，按设置页上的顺序：最多人有 key 的在前，中转在后，自己填地址的最后。
+    public static let postProcessing: [CloudProvider] = [.openai, .anthropic, .gemini, .groq, .deepseek, .mistral, .openrouter, .custom]
 
     public var label: String {
         switch self {
@@ -41,10 +43,14 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
         case .deepseek: return "DeepSeek"
         case .anthropic: return "Claude"
         case .mistral: return "Mistral"
+        case .custom: return L("自定义地址")
         // 光写 xAI 认不出是谁，光写 Grok 又会和 Groq 看混。
         case .xai: return "xAI (Grok)"
         }
     }
+
+    /// 本机的服务大多不要 key。
+    public var needsKey: Bool { self != .custom }
 
     /// 选它来转写时的模式；不会转写的是 nil。
     public var transcriptionMode: TranscriptionMode? { TranscriptionMode(rawValue: rawValue) }
@@ -261,7 +267,7 @@ public enum ProviderModels {
         case .cohere: return ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
         // 词表怎么送每个型号不一样，加新的先看 `TranscriptionAPI.openRouterForm`。
         case .openrouter: return ["x-ai/grok-stt-2.0", "elevenlabs/scribe-v3", "qwen/qwen-audio-3.1-asr-flash"]
-        case .deepseek, .anthropic, .mistral: return []   // 只接了加工
+        case .deepseek, .anthropic, .mistral, .custom: return []   // 只接了加工
         case .xai: return ["grok-voice-transcribe-2.0"]
         }
     }
@@ -274,6 +280,7 @@ public enum ProviderModels {
         case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
         case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium"]
         case .cohere, .xai: return []   // 只做转写
+        case .custom: return []   // 型号是用户自己填的（`AppSettings.customModel`）
         // 只收清单里 `reasoning.mandatory` 不是 true 的，不然思考关不掉。
         case .openrouter: return ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
                                   "qwen/qwen3.8-flash", "mistralai/mistral-small-2603"]

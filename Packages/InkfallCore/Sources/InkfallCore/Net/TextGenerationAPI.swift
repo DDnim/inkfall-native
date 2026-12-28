@@ -25,6 +25,7 @@ public enum TextGenerationAPI {
         switch provider {
         case .openai, .groq, .openrouter, .deepseek: return .responses
         case .mistral: return .chat   // 它的 /responses 还是预览
+        case .custom: return .chat    // 各种服务器都有的只有这一条
         case .anthropic: return .messages
         case .gemini: return .gemini
         case .cohere, .xai: return nil
@@ -51,7 +52,8 @@ public enum TextGenerationAPI {
         }
     }
 
-    public static func endpoint(provider: CloudProvider, model: String) -> URL? {
+    /// - Parameter settings: 地址由用户决定的那几家才看它。
+    public static func endpoint(provider: CloudProvider, model: String, settings: AppSettings = AppSettings()) -> URL? {
         switch provider {
         case .openai:
             return URL(string: "https://api.openai.com/v1/responses")
@@ -63,6 +65,8 @@ public enum TextGenerationAPI {
             return URL(string: "https://api.deepseek.com/responses")
         case .mistral:
             return URL(string: "https://api.mistral.ai/v1/chat/completions")
+        case .custom:
+            return (try? CustomServer(settings.customAddress))?.url
         case .anthropic:
             return URL(string: "https://api.anthropic.com/v1/messages")
         case .gemini:
@@ -80,6 +84,10 @@ public enum TextGenerationAPI {
         switch provider {
         case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .mistral:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
+        case .custom:
+            var headers = ["Content-Type": "application/json"]
+            if !key.isEmpty { headers["Authorization"] = "Bearer \(key)" }
+            return headers
         case .anthropic:
             return ["x-api-key": key, "anthropic-version": "2026-10-21", "Content-Type": "application/json"]
         case .gemini:
@@ -87,8 +95,9 @@ public enum TextGenerationAPI {
         }
     }
 
+    /// - Parameter thinkingOff: 只对自定义地址有用，见 `retriesWithoutThinkingParameter`。
     public static func body(provider: CloudProvider, model: String,
-                            instructions: String, input: String) -> Data? {
+                            instructions: String, input: String, thinkingOff: Bool = true) -> Data? {
         let payload: [String: Any]
         switch wire(provider) {
         case .responses:
@@ -101,7 +110,7 @@ public enum TextGenerationAPI {
             payload = request
         case .chat:
             payload = chatBody(model: model, instructions: instructions, input: input,
-                               effort: reasoningEffort(model: model))
+                               effort: provider == .custom ? (thinkingOff ? "none" : nil) : reasoningEffort(model: model))
         case .messages:
             payload = messagesBody(model: model, instructions: instructions, input: input)
         case .gemini:
@@ -114,6 +123,12 @@ public enum TextGenerationAPI {
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    }
+
+    /// 自定义地址后面不知道是什么服务器。Ollama 认 `reasoning_effort: none`，不认的可能回 400：
+    /// 去掉它再来一次，思考就只能随它了（开头的 `<think>` 会去掉）。
+    public static func retriesWithoutThinkingParameter(provider: CloudProvider, status: Int) -> Bool {
+        provider == .custom && (status == 400 || status == 422)
     }
 
     static func chatBody(model: String, instructions: String, input: String, effort: String?) -> [String: Any] {
@@ -168,7 +183,8 @@ public enum TextGenerationAPI {
                 if !message.isEmpty { throw Failure.service(provider, message) }
             }
         case .chat:
-            text = try parseChatCompletions(data, provider: provider)
+            let reply = try parseChatCompletions(data, provider: provider)
+            text = provider == .custom ? try removingThinkBlock(reply) : reply
         case .messages:
             text = try parseMessages(data, provider: provider)
         case .gemini:
@@ -255,6 +271,14 @@ public enum TextGenerationAPI {
         case "refusal": throw Failure.refused(provider)
         default: return textBlocks(content)
         }
+    }
+
+    /// 有的服务器把思考混在正文开头。只去开头那一块：正文里真可能提到这个标签。
+    private static func removingThinkBlock(_ text: String) throws -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("<think>") else { return text }
+        guard let end = trimmed.range(of: "</think>") else { throw Failure.truncated(.custom) }
+        return String(trimmed[end.upperBound...])
     }
 
     /// `[{"type":"text","text":"…"}]` 里写给人看的那几块。

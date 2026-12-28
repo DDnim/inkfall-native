@@ -200,7 +200,7 @@ final class PostProcessingPolicyTests: XCTestCase {
     }
 
     func testEveryDefaultIsSelectable() {
-        for provider in CloudProvider.postProcessing {
+        for provider in CloudProvider.postProcessing where provider != .custom {
             for fast in [true, false] {
                 XCTAssertTrue(ProviderModels.postProcessing(provider)
                     .contains(ProviderModels.postProcessingDefault(provider, fast: fast)))

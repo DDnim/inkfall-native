@@ -26,6 +26,7 @@ enum KeychainStore {
         case .xai: return "xai_api_key"
         case .anthropic: return "anthropic_api_key"
         case .mistral: return "mistral_api_key"
+        case .custom: return "custom_api_key"
         }
     }
 

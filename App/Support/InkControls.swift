@@ -240,7 +240,7 @@ struct KeyEntry: View {
                         .accessibilityLabel(L("已存好"))
                     Button(L("换一个")) { replacing = true }.buttonStyle(.ink)
                 } else {
-                    SecureField(L("粘贴 key"), text: $input)
+                    SecureField(provider.needsKey ? L("粘贴 key") : L("可以不填"), text: $input)
                         .font(.system(size: 12, design: .monospaced))
                         .inkField().frame(width: 170)
                         .focused($focused)
