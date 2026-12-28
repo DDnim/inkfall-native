@@ -99,7 +99,8 @@ CDHash 都变，辅助功能授权会随之失效** —— 每改一行都要重
 
 ### 发版
 
-改 `project.yml` 的 `MARKETING_VERSION`，提交，然后：
+先核一遍整理用的模型（`ProviderModels`）：发行超过一年的加进 `notRecommended`，停用的换掉。
+再改 `project.yml` 的 `MARKETING_VERSION`，提交，然后：
 
 ```sh
 scripts/package.sh   # → build/release/Inkfall-<版本>.dmg 和 .sha256
@@ -115,7 +116,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**214 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**219 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证

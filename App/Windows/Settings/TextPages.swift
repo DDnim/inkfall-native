@@ -271,7 +271,8 @@ struct ProcessingPage: View {
                     get: { model.settings.postProcessingModel(for: preset) },
                     set: { model.settings.setPostProcessingModel($0, for: preset) })) {
                     ForEach(ProviderModels.postProcessing(current), id: \.self) { id in
-                        Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")).tag(id)
+                        Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")
+                             + (ProviderModels.notRecommended.contains(id) ? "（不推荐）" : "")).tag(id)
                     }
                 }
                 .labelsHidden().fixedSize()

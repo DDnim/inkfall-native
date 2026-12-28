@@ -262,6 +262,13 @@ public enum ProviderModels {
         }
     }
 
+    /// 发行超过一年的加工型号：还能选，界面上标「（不推荐）」。
+    /// 写死的，**每次发版时对着下面的发行日核一遍**（README「发版」）。2026-12-28 核过。
+    ///
+    /// gpt-oss-20b / 120b 2025-08 · gemini-3.5-flash-lite 2026-07-21 · gpt-6-luna 2026-09-22 ·
+    /// gpt-6.1-terra 2026-10-26 · gpt-6.2-sol 2026-11-17 · gemini-helium 2026-12-18
+    public static let notRecommended: Set<String> = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+
     /// 没选过时用哪个：整理口语用最快的，总结、邮件、纪要用第二档。
     public static func postProcessingDefault(_ provider: CloudProvider, fast: Bool) -> String {
         let models = postProcessing(provider)
