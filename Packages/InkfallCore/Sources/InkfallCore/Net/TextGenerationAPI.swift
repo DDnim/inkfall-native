@@ -6,7 +6,7 @@ import Foundation
 /// 而「请求体长什么样、响应怎么解」是这一整条链上最容易写错、也最该被
 /// 测住的部分。
 ///
-/// OpenAI / Groq 走 **Responses API**（`/v1/responses`，`instructions` +
+/// OpenAI / Groq / OpenRouter 走 **Responses API**（`/v1/responses`，`instructions` +
 /// `input` 两段），与 Tauri 版一致 —— 不是 chat/completions。
 /// Gemini 走 `:generateContent`，instructions 与 input 拼成一段文本。
 public enum TextGenerationAPI {
@@ -14,11 +14,14 @@ public enum TextGenerationAPI {
     public enum Failure: LocalizedError, Equatable {
         case malformedResponse
         case emptyResult(CloudProvider)
+        /// 状态码是 200，错误写在响应体里（OpenRouter 的上游中途出错时）。
+        case service(CloudProvider, String)
 
         public var errorDescription: String? {
             switch self {
             case .malformedResponse: return "响应解析失败"
             case .emptyResult(let provider): return "\(provider.label) 返回了空结果"
+            case .service(let provider, let message): return "\(provider.label) 没有整理成：\(message)"
             }
         }
     }
@@ -29,6 +32,8 @@ public enum TextGenerationAPI {
             return URL(string: "https://api.openai.com/v1/responses")
         case .groq:
             return URL(string: "https://api.groq.com/openai/v1/responses")
+        case .openrouter:
+            return URL(string: "https://openrouter.ai/api/v1/responses")
         case .gemini:
             // 模型名进路径，必须转义 —— `/` 之类的字符会把路径拆断。
             let escaped = model.addingPercentEncoding(
@@ -42,7 +47,7 @@ public enum TextGenerationAPI {
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere:
+        case .openai, .groq, .cohere, .openrouter:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .gemini:
             return ["x-goog-api-key": key, "Content-Type": "application/json"]
@@ -53,7 +58,7 @@ public enum TextGenerationAPI {
                             instructions: String, input: String) -> Data? {
         let payload: [String: Any]
         switch provider {
-        case .openai, .groq:
+        case .openai, .groq, .openrouter:
             var request: [String: Any] = [
                 "model": model,
                 "instructions": instructions,
@@ -78,6 +83,8 @@ public enum TextGenerationAPI {
     static func reasoningEffort(model: String) -> String? {
         switch model {
         case "gpt-6-luna", "gpt-6.1-terra": return "none"
+        case "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
+             "qwen/qwen3.8-flash", "mistralai/mistral-small-2603": return "none"
         case "gpt-6.2-sol": return "low"   // 传 none 会被拒
         case _ where model.contains("gpt-oss"): return "low"   // 只收 low / medium / high
         default: return nil
@@ -87,8 +94,12 @@ public enum TextGenerationAPI {
     public static func parse(provider: CloudProvider, data: Data) throws -> String {
         let text: String
         switch provider {
-        case .openai, .groq:
+        case .openai, .groq, .openrouter:
             text = try parseResponsesAPI(data)
+            if text.isEmpty {
+                let message = errorMessage(in: data)
+                if !message.isEmpty { throw Failure.service(provider, message) }
+            }
         case .gemini:
             text = try parseGemini(data)
         case .cohere:
@@ -129,9 +140,10 @@ public enum TextGenerationAPI {
     /// 严格判等会把正常结果整个丢掉。
     private static func parseResponsesAPI(_ data: Data) throws -> String {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let output = object["output"] as? [[String: Any]] else {
+              object["output"] != nil || object["error"] is [String: Any] else {
             throw Failure.malformedResponse
         }
+        let output = object["output"] as? [[String: Any]] ?? []
         var parts: [String] = []
         for item in output {
             let type = item["type"] as? String

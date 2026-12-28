@@ -325,8 +325,10 @@ final class TextGenerationAPITests: XCTestCase {
     /// 默认都会先想一阵，而加工是高频小活儿：能关就关，关不掉的压到 low。
     func testReasoningIsOffOrLowForEveryModel() {
         let expected = ["gpt-6-luna": "none", "gpt-6.1-terra": "none", "gpt-6.2-sol": "low",
-                        "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low"]
-        for provider in [CloudProvider.openai, .groq] {
+                        "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low",
+                        "deepseek/deepseek-v4.1-flash": "none", "anthropic/claude-haiku-5.5": "none",
+                        "qwen/qwen3.8-flash": "none", "mistralai/mistral-small-2603": "none"]
+        for provider in CloudProvider.postProcessing where provider != .gemini {
             for model in ProviderModels.postProcessing(provider) {
                 let body = json(TextGenerationAPI.body(provider: provider, model: model,
                                                        instructions: "a", input: "b"))

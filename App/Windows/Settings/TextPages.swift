@@ -5,7 +5,7 @@ import InkfallCore
 
 struct TranscriptionPage: View {
     @Bindable var model: HubModel
-    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini]
+    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .openrouter]
 
     private var provider: CloudProvider? { model.settings.transcriptionMode.cloudProviderForSelfTest }
 
@@ -80,6 +80,7 @@ struct TranscriptionPage: View {
         switch p {
         case .cohere: return "会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。"
         case .groq: return "key 以 gsk_ 开头，整段粘进来也行。"
+        case .openrouter: return "声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。"
         case .openai, .gemini: return nil
         }
     }
@@ -227,6 +228,7 @@ struct ProcessingPage: View {
         "gpt-6-luna": "快，最便宜", "gpt-6.1-terra": "文笔更自然", "gpt-6.2-sol": "最强，慢一些",
         "openai/gpt-oss-20b": "最快", "openai/gpt-oss-120b": "更强",
         "gemini-3.5-flash-lite": "快", "gemini-helium": "更强",
+        "deepseek/deepseek-v4.1-flash": "最便宜",
     ]
 
     /// 整理跟着转写用同一家；只会转写的（本机、Cohere）才要另选。
@@ -263,6 +265,10 @@ struct ProcessingPage: View {
                 .labelsHidden().fixedSize()
             }
             SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
+            if current == .openrouter {
+                NoteText("文字先到 OpenRouter，再转给运行这个型号的公司。")
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2).padding(.bottom, 12)
+            }
         }
     }
 }

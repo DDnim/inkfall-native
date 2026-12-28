@@ -93,7 +93,7 @@ struct OnboardingView: View {
             heading("声音在哪里变成文字", "以后在设置里随时能换。")
             ChoiceList {
                 ChoiceRow(title: "在这台 Mac 上", note: localNote, isOn: !cloud, first: true, minHeight: 66) { cloud = false }
-                ChoiceRow(title: "在云端", note: "不用下载，要有 Cohere、Groq、OpenAI 或 Gemini 的 key。",
+                ChoiceRow(title: "在云端", note: "不用下载，要有 Cohere、Groq、OpenAI、Gemini 或 OpenRouter 的 key。",
                           isOn: cloud, minHeight: 66) { cloud = true }
             }
             if cloud {
@@ -106,12 +106,15 @@ struct OnboardingView: View {
                             .inkField(height: 32).onSubmit(next)
                     }
                     Picker("哪一家", selection: $provider) {
-                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini], id: \.self) { Text($0.label).tag($0) }
+                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .openrouter], id: \.self) { Text($0.label).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }
                 .padding(.top, 14)
                 if let keyError { NoteText(keyError, color: Ink.warn).padding(.top, 6) }
+                if provider == .openrouter {
+                    NoteText("声音先到 OpenRouter，再转给运行型号的公司。").padding(.top, 6)
+                }
             }
         }
         .onChange(of: provider) { key = ""; keyError = nil }

@@ -69,11 +69,9 @@ enum CloudTranscriber {
                          route.label, status, elapsed, data.count))
 
         guard (200...299).contains(status) else {
-            let kind = CloudFailureKind.classify(status: status)
-            let code = TextGenerationAPI.errorCode(in: data)
-            return .failure(.init(kind: kind,
-                                  message: message(status: status, code: code, kind: kind,
-                                                   route: route, body: data)))
+            return .failure(.init(kind: .classify(status: status),
+                                  message: CloudFailureKind.message(status: status, provider: route.provider,
+                                                                    label: route.errorLabel, body: data)))
         }
 
         do {
@@ -82,32 +80,6 @@ enum CloudTranscriber {
         } catch {
             return .failure(.init(kind: .other, message: short(error)))
         }
-    }
-
-    /// 鉴权错误要说成人话。一串英文 JSON 对着用户弹出来等于没说。
-    private static func message(status: Int, code: String, kind: CloudFailureKind,
-                                route: TranscriptionAPI.Route, body: Data) -> String {
-        switch kind {
-        case .auth:
-            return "\(route.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了"
-        case .quota: return "\(route.label) 的额度用完了（\(status)）"
-        case .serverError: return "\(route.label) 服务端故障（\(status)）"
-        default:
-            // 先要服务端那句给人看的话，再退到错误码，最后才截一段响应体 ——
-            // 一坨多行 JSON 对着用户弹出来等于没说。
-            let human = TextGenerationAPI.errorMessage(in: body)
-            let detail = !human.isEmpty ? human : (!code.isEmpty ? code : truncated(body))
-            return detail.isEmpty ? "\(route.errorLabel) 返回 \(status)"
-                                  : "\(route.errorLabel) 返回 \(status)：\(detail)"
-        }
-    }
-
-    private static func truncated(_ body: Data) -> String {
-        let text = String(decoding: body, as: UTF8.self)
-            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.count <= 120 ? text : String(text.prefix(120)) + "…"
     }
 
     private static func short(_ error: Error) -> String {
