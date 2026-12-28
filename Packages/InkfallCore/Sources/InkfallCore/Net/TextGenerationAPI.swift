@@ -14,6 +14,8 @@ public enum TextGenerationAPI {
         case responses
         /// `/chat/completions`，system + user 两条消息。
         case chat
+        /// Claude 的 `/v1/messages`。
+        case messages
         /// Gemini 的 `:generateContent`，两段拼成一段文本。
         case gemini
     }
@@ -22,6 +24,7 @@ public enum TextGenerationAPI {
     static func wire(_ provider: CloudProvider) -> Wire? {
         switch provider {
         case .openai, .groq, .openrouter, .deepseek: return .responses
+        case .anthropic: return .messages
         case .gemini: return .gemini
         case .cohere, .xai: return nil
         }
@@ -57,6 +60,8 @@ public enum TextGenerationAPI {
             return URL(string: "https://openrouter.ai/api/v1/responses")
         case .deepseek:
             return URL(string: "https://api.deepseek.com/responses")
+        case .anthropic:
+            return URL(string: "https://api.anthropic.com/v1/messages")
         case .gemini:
             // 模型名进路径，必须转义 —— `/` 之类的字符会把路径拆断。
             let escaped = model.addingPercentEncoding(
@@ -72,6 +77,8 @@ public enum TextGenerationAPI {
         switch provider {
         case .openai, .groq, .cohere, .openrouter, .deepseek, .xai:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
+        case .anthropic:
+            return ["x-api-key": key, "anthropic-version": "2026-10-21", "Content-Type": "application/json"]
         case .gemini:
             return ["x-goog-api-key": key, "Content-Type": "application/json"]
         }
@@ -92,6 +99,8 @@ public enum TextGenerationAPI {
         case .chat:
             payload = chatBody(model: model, instructions: instructions, input: input,
                                effort: reasoningEffort(model: model))
+        case .messages:
+            payload = messagesBody(model: model, instructions: instructions, input: input)
         case .gemini:
             payload = [
                 "contents": [["parts": [["text": "\(instructions)\n\n\(input)"]]]],
@@ -110,6 +119,24 @@ public enum TextGenerationAPI {
             "messages": [["role": "system", "content": instructions], ["role": "user", "content": input]],
         ]
         if let effort { request["reasoning_effort"] = effort }
+        return request
+    }
+
+    /// 不发温度：这个 API 版本已经把它删了，发了就是 400。
+    static func messagesBody(model: String, instructions: String, input: String) -> [String: Any] {
+        var request: [String: Any] = [
+            "model": model,
+            // 必填。思考也算在里面；一段录音最多 25 MB，十几分钟的话用不到这么多。
+            "max_tokens": 16_000,
+            "system": instructions,
+            "messages": [["role": "user", "content": input]],
+        ]
+        if model == "claude-sonnet-5-6" {
+            // 关不掉思考，发 thinking 会 400。官方说从 low 开始。
+            request["output_config"] = ["effort": "low"]
+        } else {
+            request["thinking"] = ["type": "disabled"]
+        }
         return request
     }
 
@@ -138,6 +165,8 @@ public enum TextGenerationAPI {
             }
         case .chat:
             text = try parseChatCompletions(data, provider: provider)
+        case .messages:
+            text = try parseMessages(data, provider: provider)
         case .gemini:
             text = try parseGemini(data)
         case nil:
@@ -212,6 +241,16 @@ public enum TextGenerationAPI {
         }
         let content = (choice["message"] as? [String: Any])?["content"]
         return content as? String ?? textBlocks(content)
+    }
+
+    private static func parseMessages(_ data: Data, provider: CloudProvider) throws -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let content = object["content"] else { throw Failure.malformedResponse }
+        switch object["stop_reason"] as? String {
+        case "max_tokens", "model_context_window_exceeded": throw Failure.truncated(provider)
+        case "refusal": throw Failure.refused(provider)
+        default: return textBlocks(content)
+        }
     }
 
     /// `[{"type":"text","text":"…"}]` 里写给人看的那几块。

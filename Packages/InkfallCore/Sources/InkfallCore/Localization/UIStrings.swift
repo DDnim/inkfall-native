@@ -207,6 +207,7 @@ enum UIStrings {
         "和转写同一家（{}）": ("Same as transcription ({})", "文字起こしと同じ（{}）"),
         "工作日 {}、{}（本地时间）价格翻倍，中国节假日除外。": ("Double price on weekdays {} and {} (your time), except Chinese holidays.", "平日の {}・{}（現地時間）は料金が 2 倍です。中国の祝日は除きます。"),
         "北京时间工作日 9:00–12:00、14:00–18:00 价格翻倍，中国节假日除外。": ("Double price on weekdays 9:00–12:00 and 14:00–18:00 Beijing time, except Chinese holidays.", "北京時間の平日 9:00–12:00・14:00–18:00 は料金が 2 倍です。中国の祝日は除きます。"),
+        "更强，慢一些": ("Stronger, a bit slower", "より高性能、やや遅い"),
         "换了转写，这里跟着换。": ("Changes along with transcription.", "文字起こしを変えると、ここも変わります。"),
         "单独选的，换了转写也不变。": ("Picked separately. Stays when you change transcription.", "個別に選択中。文字起こしを変えても変わりません。"),
         "用谁来整理": ("Tidy with", "整理に使うサービス"),

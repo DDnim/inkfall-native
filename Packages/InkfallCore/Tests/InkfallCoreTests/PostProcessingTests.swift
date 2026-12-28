@@ -329,7 +329,7 @@ final class TextGenerationAPITests: XCTestCase {
                         "deepseek/deepseek-v4.1-flash": "none", "anthropic/claude-haiku-5.5": "none",
                         "deepseek-flash": "none", "deepseek-v4-pro": "none",
                         "qwen/qwen3.8-flash": "none", "mistralai/mistral-small-2603": "none"]
-        for provider in CloudProvider.postProcessing where provider != .gemini {
+        for provider in CloudProvider.postProcessing where TextGenerationAPI.wire(provider) == .responses {
             for model in ProviderModels.postProcessing(provider) {
                 let body = json(TextGenerationAPI.body(provider: provider, model: model,
                                                        instructions: "a", input: "b"))
