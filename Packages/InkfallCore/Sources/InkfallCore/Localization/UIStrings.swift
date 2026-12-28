@@ -63,7 +63,8 @@ enum UIStrings {
         "以后在设置里随时能换。": ("You can change this in Settings at any time.", "あとから設定でいつでも変えられます。"),
         "在这台 Mac 上": ("On this Mac", "この Mac の中"),
         "在云端": ("In the cloud", "クラウド"),
-        "不用下载，要有 Cohere、Groq、OpenAI 或 Gemini 的 key。": ("Nothing to download. Needs a Cohere, Groq, OpenAI or Gemini key.", "ダウンロードは不要。Cohere・Groq・OpenAI・Gemini いずれかのキーが必要です。"),
+        "不用下载，要有 Cohere、Groq、OpenAI、Gemini 或 OpenRouter 的 key。": ("Nothing to download. Needs a Cohere, Groq, OpenAI, Gemini or OpenRouter key.", "ダウンロードは不要。Cohere・Groq・OpenAI・Gemini・OpenRouter いずれかのキーが必要です。"),
+        "声音先到 OpenRouter，再转给运行型号的公司。": ("Audio goes to OpenRouter first, then to the company running the model.", "声はまず OpenRouter に送られ、そこからモデルを動かす会社に渡されます。"),
         "{} 的 key 已存好": ("{} key saved", "{} のキーは保存済み"),
         "哪一家": ("Provider", "サービス"),
         "声音不出机器，不要 key。{} 已经下好了。": ("Audio never leaves your Mac, and no key is needed. {} is already downloaded.", "声は Mac の外に出ません。キーも不要です。{} はダウンロード済みです。"),
@@ -163,6 +164,7 @@ enum UIStrings {
         "key 已存好": ("Key saved", "キー保存済み"),
         "没有 key": ("No key", "キーなし"),
         "会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。": ("Drops “um” and repeated words. Free keys allow 20 requests a minute, 1,000 a month.", "「えーと」や言い直しを省きます。無料キーは毎分 20 回、毎月 1000 回まで。"),
+        "声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。": ("Audio goes to OpenRouter first, then to the company running this model. One key covers transcribing and tidying.", "声はまず OpenRouter に送られ、そこからこのモデルを動かす会社に渡されます。1 つのキーで文字起こしと整理の両方に使えます。"),
         "key 以 gsk_ 开头，整段粘进来也行。": ("Keys start with gsk_. Pasting the whole line is fine.", "キーは gsk_ で始まります。行ごと貼り付けても大丈夫です。"),
         "{} 下好后会自动换上。": ("Switches to {} once it’s downloaded.", "{} のダウンロードが終わると自動で切り替わります。"),
         "声音不离开这台 Mac。5 分钟不用，模型会自己从内存里退出。": ("Audio never leaves this Mac. After 5 idle minutes the model is unloaded from memory.", "声はこの Mac の外に出ません。5 分使わないと、モデルはメモリから解放されます。"),
@@ -172,7 +174,7 @@ enum UIStrings {
         "下载进度": ("Download progress", "ダウンロードの進み具合"),
         "模型还没下载": ("Model not downloaded", "モデル未ダウンロード"),
         "本机 · {}": ("This Mac · {}", "この Mac · {}"),
-        "{} 还没有 key": ("No {} key yet", "{} のキーがありません"),
+        "{} 还没有 key": ("No {} key yet", "{} のキーなし"),
     ]
 
     static let processing: [String: Entry] = [
@@ -191,6 +193,7 @@ enum UIStrings {
         "按你写的要求整理": ("Tidied the way you ask", "指示どおりに整理"),
         "例如：译成英文，保持语气。": ("For example: translate into Japanese, keep the tone.", "例：英語に訳す。口調はそのまま。"),
         "别的几种都保持你说的语言，这里写了翻译就会翻译。": ("The other styles keep the language you speak. Ask for a translation here and you’ll get one.", "ほかの整え方は話した言語のままです。ここに翻訳と書けば翻訳します。"),
+        "最便宜": ("Cheapest", "最安"),
         "快，最便宜": ("Fast, cheapest", "速い、最安"),
         "文笔更自然": ("More natural prose", "より自然な文章"),
         "最强，慢一些": ("Strongest, slower", "最も高性能、やや遅い"),
@@ -198,7 +201,8 @@ enum UIStrings {
         "快": ("Fast", "速い"),
         "（不推荐）": (" (not recommended)", "（非推奨）"),
         "本机只做转写，所以这里另选一家。整理时文字会发给它。": ("This Mac only transcribes, so pick a provider here. Your text is sent to it for tidying.", "この Mac でできるのは文字起こしだけなので、ここで選びます。整理するとき、文字が送られます。"),
-        "Cohere 只做转写，所以这里另选一家。": ("Cohere only transcribes, so pick another provider here.", "Cohere は文字起こし専用なので、別のサービスを選びます。"),
+        "{} 只做转写，所以这里另选一家。": ("{} only transcribes, so pick another provider here.", "{} は文字起こし専用なので、別のサービスを選びます。"),
+        "文字先到 OpenRouter，再转给运行这个型号的公司。": ("Text goes to OpenRouter first, then to the company running this model.", "文字はまず OpenRouter に送られ、そこからこのモデルを動かす会社に渡されます。"),
         "和转写用同一家。": ("Same provider as transcription.", "文字起こしと同じサービスです。"),
         "用谁来整理": ("Tidy with", "整理に使うサービス"),
         "{} 还没有 key，先用基础整理。": ("No {} key yet, so Basic is used for now.", "{} のキーがないため、いまは「基本の整理」を使います。"),
@@ -304,6 +308,7 @@ enum UIStrings {
 
     static let errors: [String: Entry] = [
         "{} 拒绝了这把 key（{}）—— 检查一下是不是过期或写错了": ("{} rejected this key ({}). It may have expired or been mistyped", "{} がこのキーを拒否しました（{}）。期限切れか入力ミスかもしれません"),
+        "{} 没有放行（403）：{}": ("{} refused the request (403): {}", "{} がリクエストを拒否しました（403）：{}"),
         "{} 的额度用完了（{}）": ("{} quota used up ({})", "{} の利用枠を使い切りました（{}）"),
         "{} 服务端故障（{}）": ("{} server error ({})", "{} のサーバー障害（{}）"),
         "{} 返回 {}": ("{} returned {}", "{} の応答：{}"),
@@ -325,9 +330,11 @@ enum UIStrings {
         "不像是 Groq key —— 应该以 gsk_ 开头": ("That doesn’t look like a Groq key. It should start with gsk_", "Groq のキーではないようです。gsk_ で始まるはずです"),
         "响应解析失败": ("Couldn’t read the response", "応答を解析できませんでした"),
         "{} 返回了空结果": ("{} returned nothing", "{} から空の結果が返りました"),
+        "{} 没有整理成：{}": ("{} couldn’t tidy this: {}", "{} で整理できませんでした：{}"),
         "没有音频": ("No audio", "音声がありません"),
         "音频超过 25 MB": ("Audio is over 25 MB", "音声が 25 MB を超えています"),
         "{} 返回了空转写": ("{} returned an empty transcript", "{} から空の文字起こしが返りました"),
+        "{} 没有转写成：{}": ("{} couldn’t transcribe this: {}", "{} で文字起こしできませんでした：{}"),
         "自定义 prompt 是空的": ("The custom prompt is empty", "カスタムの指示が空です"),
     ]
 }

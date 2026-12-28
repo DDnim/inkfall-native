@@ -78,10 +78,9 @@ enum PostProcessor {
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            let kind = CloudFailureKind.classify(status: status)
-            let code = TextGenerationAPI.errorCode(in: data)
-            return .failure(.init(kind: kind, message: message(status: status, code: code,
-                                                               kind: kind, provider: provider)))
+            return .failure(.init(kind: .classify(status: status),
+                                  message: CloudFailureKind.message(status: status, provider: provider,
+                                                                    label: provider.label, body: data)))
         }
 
         do {
@@ -91,19 +90,6 @@ enum PostProcessor {
                                   costUSD: nil))
         } catch {
             return .failure(.init(kind: .other, message: short(error)))
-        }
-    }
-
-    /// 会员/鉴权错误要说成人话。一串英文 JSON 对着用户弹出来等于没说。
-    private static func message(status: Int, code: String,
-                                kind: CloudFailureKind, provider: CloudProvider) -> String {
-        switch kind {
-        case .auth: return L("\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
-        case .quota: return L("\(provider.label) 的额度用完了（\(status)）")
-        case .serverError: return L("\(provider.label) 服务端故障（\(status)）")
-        default:
-            return code.isEmpty ? L("\(provider.label) 返回 \(status)")
-                                : L("\(provider.label) 返回 \(status)：\(code)")
         }
     }
 

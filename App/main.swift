@@ -450,6 +450,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let mode = TranscriptionMode(rawValue: raw) { store.settings.transcriptionMode = mode }
         if let raw = arguments.firstIndex(of: "--preset").flatMap({ arguments[safe: $0 + 1] }),
            let preset = PostProcessingPreset(rawValue: raw) { store.settings.postProcessingPreset = preset }
+        // 不写盘就不会走 `save()` 里那一遍，这里自己补上：整理要跟着转写换到同一家。
+        store.settings.sanitize()
         KeyEntry.opensField = arguments.contains("--key-field")
         if page.hasPrefix("onboarding") {
             showOnboarding(step: OnboardingView.Step(rawValue: (Int(page.suffix(1)) ?? 1) - 1) ?? .permissions)
@@ -1841,7 +1843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         selfTest = true
         store.readOnly = true
         guard !wav.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: wav)) else {
-            emit("用法：--cloud-transcribe-test <wav> [--mode openai|groq|gemini|local]")
+            emit("用法：--cloud-transcribe-test <wav> [--mode openai|groq|gemini|cohere|openrouter|local]")
             exit(2)
         }
         let arguments = ProcessInfo.processInfo.arguments

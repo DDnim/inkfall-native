@@ -123,7 +123,7 @@ final class LocalizationTests: XCTestCase {
 
     /// main.swift 里自测和界面混在一起，靠上面那条「译文齐不齐」管，不在这里查。
     private static func isInterface(_ file: String) -> Bool {
-        let core = ["SettingsPath.swift", "OverlayNotice.swift", "ShortcutRecorder.swift", "FacingGesture.swift", "APIKeyNormalization.swift"]
+        let core = ["SettingsPath.swift", "OverlayNotice.swift", "ShortcutRecorder.swift", "FacingGesture.swift", "APIKeyNormalization.swift", "CloudFailure.swift"]
         return file.hasPrefix("App/") && !["App/main.swift", "App/Platform/SpeechCheck.swift", "App/Platform/HotkeyMonitor.swift"].contains(file)
             && !file.hasSuffix("NotchOverlay.swift") || core.contains { file.hasSuffix($0) }
     }

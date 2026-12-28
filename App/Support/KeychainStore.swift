@@ -21,6 +21,7 @@ enum KeychainStore {
         case .groq: return "groq_api_key"
         case .gemini: return "gemini_api_key"
         case .cohere: return "cohere_api_key"
+        case .openrouter: return "openrouter_api_key"
         }
     }
 
