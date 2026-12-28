@@ -1843,7 +1843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         selfTest = true
         store.readOnly = true
         guard !wav.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: wav)) else {
-            emit("用法：--cloud-transcribe-test <wav> [--mode openai|groq|gemini|cohere|openrouter|xai|local]")
+            emit("用法：--cloud-transcribe-test <wav> [--mode openai|groq|gemini|cohere|openrouter|xai|elevenlabs|local]")
             exit(2)
         }
         let arguments = ProcessInfo.processInfo.arguments

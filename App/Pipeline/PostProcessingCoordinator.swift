@@ -58,13 +58,16 @@ final class PostProcessingCoordinator {
             guard let instructions = buildInstructions(preset: preset, settings: settings) else {
                 return customPromptMissing(transcript)
             }
-            guard let key = await keys.resolve(provider) else {
-                return notConfigured(transcript, provider)
+            if let gap = settings.processingGap(missingKeys: []) { return notConfigured(transcript, gap) }
+            let key = await keys.resolve(provider)
+            if key == nil, provider.needsKey { return notConfigured(transcript, .missingKey(provider)) }
+            guard let url = TextGenerationAPI.endpoint(provider: provider, model: model, settings: settings) else {
+                return notConfigured(transcript, .noAddress)
             }
             onRemoteStart?(preset)
             return await send(.init(instructions: instructions,
                                     input: PostProcessingPrompt.userBody(transcript: transcript),
-                                    route: .cloud(provider: provider, model: model, key: key)),
+                                    route: .cloud(provider: provider, model: model, key: key ?? "", url: url)),
                               transcript: transcript,
                               label: "\(provider.label)/\(model)",
                               settings: settings)
@@ -119,13 +122,19 @@ final class PostProcessingCoordinator {
                 notice: L("自定义的要求还没写，用基础整理的"), isProblem: true)
     }
 
-    /// 没配 key：**静默降级到本地润色**，只在这次运行里提醒一次。
+    /// 没配 key（或自定义地址没填好）：**静默降级到本地润色**，只在这次运行里提醒一次。
     /// 每一句话都弹一次「你没配 key」，比不提醒还让人想砸键盘。
-    private func notConfigured(_ transcript: String, _ provider: CloudProvider) -> Outcome {
-        let first = missingKeyAnnounced.insert(provider.rawValue).inserted
-        Log.write("process: 缺少 \(provider.label) 的 key，回落本地整理")
+    private func notConfigured(_ transcript: String, _ gap: ProcessingGap) -> Outcome {
+        let first = missingKeyAnnounced.insert(gap.label).inserted
+        Log.write("process: \(gap.label)，回落本地整理")
+        let notice: String
+        if case .missingKey(let provider) = gap {
+            notice = L("还没配 \(provider.label) 的 key，用基础整理的")
+        } else {
+            notice = L("自定义地址还没填好，用基础整理的")
+        }
         return Outcome(text: BasicPolisher.polish(transcript),
                        route: "basic(no-key)",
-                       notice: first ? L("还没配 \(provider.label) 的 key，用基础整理的") : nil)
+                       notice: first ? notice : nil)
     }
 }

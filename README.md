@@ -2,7 +2,7 @@
 
 落音 Inkfall 的 macOS 客户端 —— **原生 Swift / SwiftUI**。按住一个键说话，
 文字落回你刚才那个窗口。转写可以在本机跑（推理运行时编译进二进制，不需要
-另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter，或只做转写的 Cohere / xAI。转写完可以再过一遍模型**加工**（云端 API）。
+另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter，或只做转写的 Cohere / xAI / ElevenLabs。转写完可以再过一遍模型**加工**（云端 API）。
 
 这个仓库是 `inkfall-app`（Tauri 2 / Rust + WebView）的重写，目标是取代它。
 
@@ -31,9 +31,10 @@
 ### 加工：转写完再过一遍模型
 
 九个预设（基础整理 / 轻度整理 / 清理口语 / 润色表达 / 简短总结 / 邮件 /
-笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini / DeepSeek / OpenRouter 的 API（key 存钥匙串；
+笔记 / 会议纪要 / 自定义），走 OpenAI / Claude / Gemini / Groq / DeepSeek / Qwen / Mistral / OpenRouter 的 API（key 存钥匙串；
 Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。整理默认和转写用同一家，
-也可以在「整理」页单独选一家（换了转写也不变）。用哪个模型也在那里选，每种预设各记各的；能选的型号都在 `ProviderModels`。
+也可以在「整理」页单独选一家（换了转写也不变），
+或者填自己的地址（Ollama、LM Studio 等 OpenAI 兼容的服务，key 可以不填）。用哪个模型也在那里选，每种预设各记各的；能选的型号都在 `ProviderModels`。
 
 **「基础整理」是纯本地规则**（去口头禅、补标点），不联网也不要 key。
 录音短于 3 秒、不足 10 字、或者根本没配 key 时，都会自动退回
@@ -63,6 +64,9 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。整理默认和转写用
   鉴权与配额问题不会被静默重试。
 - **加工会把文字发出去**（如果你开了云端 API），发给「用谁来整理」选的那一家。只想要本地的话，
   把预设设成「基础整理」——那一档一个字节都不出机器。
+- **自定义地址**：文字只发给你填的那台机器，不跟着跳转走。填的是这台 Mac（`localhost`）时连系统代理也不经过，
+  文字留在本机；但服务自己可能再往外转 —— Ollama 的 `:cloud` 型号设置页会提醒，LM Studio 的 LM Link 看不出来。
+  `http` 只准用在本机和局域网，别的一律要 `https`。
 - **选了 OpenRouter 时多经过一家**：音频和文字先到 OpenRouter，再由它转给运行
   那个型号的公司。跑开源型号的往往不是做型号的那家，由 OpenRouter 挑。
 - 设置与模型权重都在 `~/Library/Application Support/app.inkfall.native/`。
@@ -127,7 +131,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**246 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**292 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证

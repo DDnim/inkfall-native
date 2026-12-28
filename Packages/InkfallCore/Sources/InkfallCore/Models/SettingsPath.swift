@@ -69,9 +69,7 @@ public struct SettingsStatus: Equatable, Sendable {
             guard settings.postProcessingEnabled else { return .init(text: L("关着，原样落下")) }
             let preset = settings.postProcessingPreset
             if preset.isLocal { return .init(text: L("\(preset.label) · 本机")) }
-            if facts.missingKeys.contains(settings.postProcessingProvider) {
-                return bad(L("\(settings.postProcessingProvider.label) 还没有 key"))
-            }
+            if let gap = settings.processingGap(missingKeys: facts.missingKeys) { return bad(gap.label) }
             if preset == .custom, settings.customPostProcessingPrompt
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return bad(L("还没写要求")) }
             return .init(text: "\(preset.label) · \(settings.postProcessingProvider.label)")

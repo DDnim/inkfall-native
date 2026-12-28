@@ -32,7 +32,7 @@ public enum APIKeyNormalization {
                 throw Failure.groqFormat
             }
             return extracted
-        case .openai, .gemini, .cohere, .openrouter, .deepseek, .xai:
+        case .openai, .gemini, .cohere, .openrouter, .deepseek, .xai, .anthropic, .mistral, .qwen, .custom, .elevenlabs:
             return removingBearerPrefix(trimmed)
         }
     }
@@ -48,6 +48,11 @@ public enum APIKeyNormalization {
         case .openrouter: return "INKFALL_OPENROUTER_API_KEY"
         case .deepseek: return "INKFALL_DEEPSEEK_API_KEY"
         case .xai: return "INKFALL_XAI_API_KEY"
+        case .elevenlabs: return "INKFALL_ELEVENLABS_API_KEY"
+        case .anthropic: return "INKFALL_ANTHROPIC_API_KEY"
+        case .mistral: return "INKFALL_MISTRAL_API_KEY"
+        case .qwen: return "INKFALL_QWEN_API_KEY"
+        case .custom: return "INKFALL_CUSTOM_API_KEY"
         }
     }
 

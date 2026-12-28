@@ -58,6 +58,9 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
   日志格式三处各写一遍，然后慢慢长歪 —— 而这一层的分支只在真机上看得见。
 - 整理用哪一家只看 `postProcessingProvider`（算出来的：跟着转写，或单独选的）。
   别直接读 `postProcessingPick`，它可能是很久以前选的。
+- 自定义地址（`.custom`）：贴进来的写法、什么时候准用 http 都在 `CustomServer`（有单测）；还差什么由 `processingGap` 说，别在视图里另判。
+  放行 http 靠 `App/Info.plist` 的 `NSAllowsLocalNetworking`，它连公网 IP 也放，真正拦住的是 `CustomServer`。
+  「文字留在这台 Mac 上」只在 `staysOnThisMac` 为真时说。
 - 预设的提示词是 **verbatim 区块**：逐字复制，不要凭记忆重写。
 - **加工失败绝不能丢文字**：一律回落本地 basic 润色。鉴权/额度问题要浮出来，
   网络/5xx 才算「降级」。
@@ -68,13 +71,13 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ## 转写（云端与本地）
 
 - 入口只有一个：`Transcriber`（App 侧）。两个手势都从它过，按
-  `transcriptionMode` 走 OpenAI / Groq / Gemini / Cohere / OpenRouter / xAI / 本地（Cohere、xAI 只做转写；DeepSeek 只做加工，没有转写模式）。**别在调用方
+  `transcriptionMode` 走 OpenAI / Groq / Gemini / Cohere / OpenRouter / xAI / ElevenLabs / 本地（Cohere、xAI、ElevenLabs 只做转写；Claude、DeepSeek、Qwen、Mistral、自定义地址只做加工，没有转写模式）。**别在调用方
   自己判模式** —— 降级提示、缺 key 的处理、日志格式又会长成三份。
 - 请求体与解析在 InkfallCore 的 `TranscriptionAPI` + `MultipartForm`（有单测，
   multipart 是**字节级**钉住的）；App 侧 `CloudTranscriber` 只管发出去与分类失败。
-- **加一家供应商**：`CloudProvider` 加一个值（会转写的在 `TranscriptionMode` 加同名的），编译器会指出要补的 `switch`；型号写进 `ProviderModels`，再列进 `CloudProvider.transcription` / `postProcessing`（漏了有单测拦）。
+- **加一家供应商**：`CloudProvider` 加一个值（会转写的在 `TranscriptionMode` 加同名的），编译器会指出要补的 `switch`；型号写进 `ProviderModels`，再列进 `CloudProvider.transcription` / `postProcessing`（漏了有单测拦）。会加工的在 `TextGenerationAPI.wire` 选一种请求格式。
   设置不用加字段（`transcriptionModels` / `postProcessingModels` 按供应商名存）。引导里的供应商列表是手写的，编译器不会提醒。
-- OpenRouter 的词表按上游分：grok、scribe 收 `keyterms[]`，qwen 收 `prompt`，送错了不是被忽略就是 400。直连 xAI 是 `keyterm`，没有 s 也没有方括号。
+- OpenRouter 的词表按上游分：grok、scribe 收 `keyterms[]`，qwen 收 `prompt`，送错了不是被忽略就是 400。直连 xAI 是 `keyterm`，没有 s 也没有方括号；直连 ElevenLabs 是 `keyterms`，没有方括号，另收费。
 - 降级：只有网络 / 5xx 才回落本地模型，而且要求选中的本地模型**已下载**；
   鉴权 / 配额 / 没配 key 都要浮出来（本地模型在的话先顶上并提醒）。
 - 验证用 `--cloud-transcribe-test <wav> [--mode …]`，不需要麦克风。

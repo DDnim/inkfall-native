@@ -3,7 +3,7 @@ import Foundation
 // MARK: - 转写模式
 
 public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
-    case openai, groq, gemini, cohere, openrouter, xai, local
+    case openai, groq, gemini, cohere, openrouter, xai, elevenlabs, local
 
     /// 对应的云供应商；local 没有。两边的名字是同一个。
     public var cloudProviderForSelfTest: CloudProvider? {
@@ -19,13 +19,23 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
     case openrouter
     /// 只做加工，不做转写（见 `transcription`）。
     case deepseek
+    /// Claude，只做加工。
+    case anthropic
+    /// 只接了加工。
+    case mistral
+    /// 阿里云的 Qwen，只接了加工。分地区，见 `QwenRegion`。
+    case qwen
+    /// 用户自己填地址的 OpenAI 兼容服务（Ollama、LM Studio……），只做加工。见 `CustomServer`。
+    case custom
     /// 做 Grok 的那家，只接了转写。
     case xai
+    /// 只接了转写。
+    case elevenlabs
 
     /// 能做转写的那几家，按设置页上的顺序。
-    public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .openrouter]
-    /// 能做加工的那几家。
-    public static let postProcessing: [CloudProvider] = [.openai, .groq, .gemini, .deepseek, .openrouter]
+    public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .elevenlabs, .openrouter]
+    /// 能做加工的那几家，按设置页上的顺序：最多人有 key 的在前，中转在后，自己填地址的最后。
+    public static let postProcessing: [CloudProvider] = [.openai, .anthropic, .gemini, .groq, .deepseek, .qwen, .mistral, .openrouter, .custom]
 
     public var label: String {
         switch self {
@@ -35,13 +45,43 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
         case .cohere: return "Cohere"
         case .openrouter: return "OpenRouter"
         case .deepseek: return "DeepSeek"
+        case .anthropic: return "Claude"
+        case .mistral: return "Mistral"
+        case .qwen: return "Qwen"
+        case .custom: return L("自定义地址")
         // 光写 xAI 认不出是谁，光写 Grok 又会和 Groq 看混。
         case .xai: return "xAI (Grok)"
+        case .elevenlabs: return "ElevenLabs"
         }
     }
 
+    /// 本机的服务大多不要 key。
+    public var needsKey: Bool { self != .custom }
+
     /// 选它来转写时的模式；不会转写的是 nil。
     public var transcriptionMode: TranscriptionMode? { TranscriptionMode(rawValue: rawValue) }
+}
+
+/// 阿里云的地区。key 分地区，不通用。
+///
+/// 用的是老的共用域名：新域名里带着 workspace ID，要用户多填一样东西。
+/// 官方说老域名照常能用，没有写停用日期（2026-12-28 看过）。
+public enum QwenRegion: String, Codable, Sendable, CaseIterable {
+    case singapore, beijing
+
+    public var label: String {
+        switch self {
+        case .singapore: return L("新加坡（国际）")
+        case .beijing: return L("北京（中国）")
+        }
+    }
+
+    var host: String {
+        switch self {
+        case .singapore: return "dashscope-intl.aliyuncs.com"
+        case .beijing: return "dashscope.aliyuncs.com"
+        }
+    }
 }
 
 // MARK: - 语言
@@ -255,8 +295,9 @@ public enum ProviderModels {
         case .cohere: return ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
         // 词表怎么送每个型号不一样，加新的先看 `TranscriptionAPI.openRouterForm`。
         case .openrouter: return ["x-ai/grok-stt-2.0", "elevenlabs/scribe-v3", "qwen/qwen-audio-3.1-asr-flash"]
-        case .deepseek: return []   // 只接了加工
+        case .deepseek, .anthropic, .mistral, .qwen, .custom: return []   // 只接了加工
         case .xai: return ["grok-voice-transcribe-2.0"]
+        case .elevenlabs: return ["scribe_v3"]
         }
     }
     public static let geminiDedicatedTranscription = "gemini-transcribe-1"
@@ -267,12 +308,17 @@ public enum ProviderModels {
         case .openai: return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]
         case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
         case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium"]
-        case .cohere, .xai: return []   // 只做转写
+        case .cohere, .xai, .elevenlabs: return []   // 只做转写
+        case .custom: return []   // 型号是用户自己填的（`AppSettings.customModel`）
         // 只收清单里 `reasoning.mandatory` 不是 true 的，不然思考关不掉。
         case .openrouter: return ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
                                   "qwen/qwen3.8-flash", "mistralai/mistral-small-2603"]
         // `deepseek-flash` 不带版本号，一直指着最新的那一版。
         case .deepseek: return ["deepseek-flash", "deepseek-v4-pro"]
+        case .anthropic: return ["claude-haiku-5-5", "claude-sonnet-5-6"]
+        // Medium 3.5 在 2026-10-31 停止维护，官方让换 Large 4。
+        case .mistral: return ["mistral-small-2603", "mistral-large-4-0"]
+        case .qwen: return ["qwen3.8-flash", "qwen4-max"]
         }
     }
 
@@ -284,6 +330,9 @@ public enum ProviderModels {
     /// OpenRouter 上架日：mistral-small-2603 2026-03-16 · qwen3.8-flash 2026-08-26 ·
     /// deepseek-v4.1-flash 2026-09-10 · claude-haiku-5.5 2026-10-07
     /// DeepSeek 直连：deepseek-flash（现在是 V4.1-Flash-1214）2026-12-14 · deepseek-v4-pro 2026-08-13
+    /// Claude 直连：claude-haiku-5-5 2026-10-07 · claude-sonnet-5-6 2026-12-21
+    /// Mistral 直连：mistral-small-2603 2026-03-16 · mistral-large-4-0 2026-10-06（公开预览，现在是正式版）
+    /// 阿里云直连：qwen3.8-flash 2026-08-26 · qwen4-max 2026-11-16
     public static let notRecommended: Set<String> = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
     /// 没选过时用哪个：整理口语用最快的，总结、邮件、纪要用第二档。

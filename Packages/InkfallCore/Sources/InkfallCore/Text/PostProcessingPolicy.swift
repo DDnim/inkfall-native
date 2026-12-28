@@ -82,13 +82,15 @@ public extension AppSettings {
     /// 某个预设实际会用的模型。每个预设、每家供应商各记各的，没选过就用默认
     /// （快档用小模型，重活儿用大模型）。
     func postProcessingModel(for preset: PostProcessingPreset) -> String {
-        postProcessingModels[preset.rawValue]?[postProcessingProvider.rawValue]
+        if postProcessingProvider == .custom { return customModel.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return postProcessingModels[preset.rawValue]?[postProcessingProvider.rawValue]
             ?? ProviderModels.postProcessingDefault(postProcessingProvider, fast: preset.prefersFastModel)
     }
 
     /// 给某个预设换模型，只动**当前供应商**那一格：
     /// 别的预设、别的供应商各记各的，切回去时还是原来选的。
     mutating func setPostProcessingModel(_ model: String, for preset: PostProcessingPreset) {
+        if postProcessingProvider == .custom { return customModel = model }
         postProcessingModels[preset.rawValue, default: [:]][postProcessingProvider.rawValue] = model
     }
 }

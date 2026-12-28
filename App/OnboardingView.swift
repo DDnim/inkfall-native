@@ -127,7 +127,7 @@ struct OnboardingView: View {
                             .inkField(height: 32).onSubmit(next)
                     }
                     Picker(L("哪一家"), selection: $provider) {
-                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .xai, .openrouter], id: \.self) { Text($0.label).tag($0) }
+                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .xai, .elevenlabs, .openrouter], id: \.self) { Text($0.label).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }

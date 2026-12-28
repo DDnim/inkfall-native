@@ -33,6 +33,13 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>整理用的自定义地址在局域网上时，要连到那台机器。</string>
 	<key>NSMotionUsageDescription</key>
 	<string>「面向说话」用 AirPods 的朝向判断你是不是面向这台 Mac。</string>
 	<key>NSMicrophoneUsageDescription</key>

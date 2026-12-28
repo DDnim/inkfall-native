@@ -35,7 +35,8 @@ final class DeepSeekTests: XCTestCase {
             let transcribes = provider.transcriptionMode != nil
             XCTAssertEqual(CloudProvider.transcription.contains(provider), transcribes, provider.rawValue)
             XCTAssertEqual(!ProviderModels.transcription(provider).isEmpty, transcribes, provider.rawValue)
-            XCTAssertEqual(!ProviderModels.postProcessing(provider).isEmpty,
+            // 自定义地址的型号是用户填的，表里没有。
+            XCTAssertEqual(!ProviderModels.postProcessing(provider).isEmpty || provider == .custom,
                            CloudProvider.postProcessing.contains(provider), provider.rawValue)
             XCTAssertTrue(transcribes || CloudProvider.postProcessing.contains(provider), "什么都不会的供应商")
             if let mode = provider.transcriptionMode { XCTAssertEqual(mode.cloudProviderForSelfTest, provider) }

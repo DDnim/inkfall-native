@@ -1,3 +1,4 @@
 /* システムの許可ダイアログの文。Inkfall の表示言語ではなく macOS の言語に従う。 */
 "NSMicrophoneUsageDescription" = "声を録音して文字にするために、マイクを使います。";
 "NSMotionUsageDescription" = "「向いて話す」で、AirPods の向きから Mac を向いているかを判断します。";
+"NSLocalNetworkUsageDescription" = "整理に使うカスタム接続がローカルネットワーク上にあるとき、そのサーバーに接続します。";

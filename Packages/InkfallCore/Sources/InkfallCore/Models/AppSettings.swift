@@ -36,7 +36,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var autoLocalFallbackEnabled = true
     /// 专有名词表。作为 prompt 发给**云端**转写（OpenAI / Groq 都支持）。
     /// ⚠️ 本地路径不用它 —— WhisperKit 带 promptTokens 时第二次转写起一律返回空。
-    public var transcriptionVocabulary: [String] = ["落音", "Inkfall"]
+    public var transcriptionVocabulary = defaultVocabulary
+    public static let defaultVocabulary = ["落音", "Inkfall"]
     /// 听错的形态 → 正确写法。本地路径靠它纠专有名词（见 `VocabularyCorrector`）。
     public var transcriptionReplacements: [String: String] = [
         "洛因": "落音", "诺音": "落音", "落因": "落音", "inkfull": "Inkfall",
@@ -55,6 +56,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var postProcessingPreset: PostProcessingPreset = .light
     /// 每种整理方式、每家供应商选了哪个型号：预设 → 供应商 → 型号。同样只记选过的。
     public var postProcessingModels: [String: [String: String]] = [:]
+    /// Qwen 的 key 是在哪个地区开的。
+    public var qwenRegion: QwenRegion = .singapore
+    /// 「自定义地址」填的，原样存着；用的时候走 `CustomServer`。
+    public var customAddress = ""
+    /// 「自定义地址」的型号，每种整理方式都用它。
+    public var customModel = ""
     public var customPostProcessingPrompt = ""
     public var processingMemoryContext = ""
 
@@ -120,7 +127,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
         case postProcessingEnabled, postProcessingFollows, postProcessingPick, postProcessingPreset
-        case postProcessingModels
+        case postProcessingModels, qwenRegion, customAddress, customModel
         case customPostProcessingPrompt, processingMemoryContext
         case faceToTalkEnabled, faceLeaveSeconds, facePauseSeconds, faceAngleDegrees
         case faceAutoSend, faceSendsUnreadable, faceOnlyApp
@@ -190,6 +197,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         postProcessingPick = f(.postProcessingPick, postProcessingPick)
         postProcessingPreset = f(.postProcessingPreset, postProcessingPreset)
         postProcessingModels = f(.postProcessingModels, postProcessingModels)
+        qwenRegion = f(.qwenRegion, qwenRegion)
+        customAddress = f(.customAddress, customAddress)
+        customModel = f(.customModel, customModel)
         adoptOldFields(from: decoder)
         customPostProcessingPrompt = f(.customPostProcessingPrompt, customPostProcessingPrompt)
         processingMemoryContext = f(.processingMemoryContext, processingMemoryContext)
