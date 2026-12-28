@@ -1,0 +1,3 @@
+/* 系统权限弹窗里的话。跟着 macOS 的语言走，不跟 Inkfall 里选的。 */
+"NSMicrophoneUsageDescription" = "落音 Inkfall 需要麦克风权限来录制语音并转写成文本。";
+"NSMotionUsageDescription" = "「面向说话」用 AirPods 的朝向判断你是不是面向这台 Mac。";

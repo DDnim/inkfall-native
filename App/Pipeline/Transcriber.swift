@@ -27,7 +27,7 @@ final class Transcriber: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .missingKey(let provider): return "还没配 \(provider.label) 的 key"
+            case .missingKey(let provider): return L("还没配 \(provider.label) 的 key")
             case .cloud(let message): return message
             }
         }
@@ -73,7 +73,7 @@ final class Transcriber: Sendable {
             Log.write("transcribe: \(Self.short(error))，回落本地模型")
             let result = try await local.transcribe(request)
             return Outcome(result: result, route: "local(no-key)/\(request.modelID)",
-                           notice: "\(Self.short(error))，用本机转写的")
+                           notice: L("\(Self.short(error))，用本机转写的"))
         }
 
         let instruction = TranscriptionAPI.geminiLanguageInstruction(policy: policy,
@@ -108,7 +108,7 @@ final class Transcriber: Sendable {
             Log.write("transcribe: \(route.label) 失败（\(failure.kind)）\(failure.message)，回落本地模型")
             let result = try await local.transcribe(request)
             return Outcome(result: result, route: "local(fallback)/\(request.modelID)",
-                           notice: "\(route.label) 没连上，用本机转写的")
+                           notice: L("\(route.label) 没连上，用本机转写的"))
         }
     }
 

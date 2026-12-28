@@ -15,6 +15,7 @@ final class HubWindowController: NSObject, NSWindowDelegate {
 
     func show(page: SettingsStep? = nil) {
         ensureWindow()
+        window?.title = L("Inkfall 设置")
         if let page { model.selection = page }
         // 权重可能被用户在访达里删掉了 —— 每次打开都按磁盘现状重来。
         model.models.refresh()
@@ -53,7 +54,6 @@ final class HubWindowController: NSObject, NSWindowDelegate {
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        w.title = "Inkfall 设置"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
@@ -138,6 +138,8 @@ struct HubView: View {
             // 换一页从头看起，也不把上一页输到一半的东西带过来。
             .id(model.selection)
         }
+        // 换了语言，整个窗口的字都要重写一遍。
+        .id(model.settings.appLanguage)
         .background(Ink.bg)
         .ignoresSafeArea()
         .onChange(of: model.selection) { model.capture.stop() }
@@ -186,17 +188,47 @@ private struct SettingsSidebar: View {
                     Rectangle().fill(Ink.line).frame(width: 1.5, height: CGFloat(SettingsStep.path.count - 1) * 56).offset(x: 19.25, y: 24)
                 }
                 .padding(.horizontal, 10).padding(.top, 58)
-            Text("实验功能").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text2)
+            Text(L("实验功能")).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 22).padding(.top, 22).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 4) { ForEach(SettingsStep.experiments) { row($0) } }.padding(.horizontal, 10)
             Spacer(minLength: 12)
             Rectangle().fill(Ink.line).frame(height: 1)
-            row(.permissions).padding(.horizontal, 10).padding(.vertical, 8)
+            VStack(spacing: 4) { row(.permissions); language }.padding(.horizontal, 10).padding(.vertical, 8)
         }
         .background(Ink.side)
-        .accessibilityElement(children: .contain).accessibilityLabel("设置")
+        .accessibilityElement(children: .contain).accessibilityLabel(L("设置"))
+    }
+
+    /// 界面语言。和「说的语言」是两回事，所以不放在转写页；地球图标是给看不懂现在这种语言的人认的。
+    private var language: some View {
+        let setting = model.settings.appLanguage
+        let value = setting == .system ? L("跟随系统") : model.store.uiLanguage.name
+        return Menu {
+            Picker(L("界面语言"), selection: model.binding(\.appLanguage)) {
+                Text(L("跟随系统")).tag(AppLanguage.system)
+                Text(verbatim: UILanguage.zh.name).tag(AppLanguage.zh)
+                Text(verbatim: UILanguage.en.name).tag(AppLanguage.en)
+                Text(verbatim: UILanguage.ja.name).tag(AppLanguage.ja)
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "globe").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text2)
+                    .frame(width: 16, height: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L("界面语言")).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.text)
+                    Text(value).font(.system(size: 12)).foregroundStyle(Ink.text2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 12).padding(.trailing, 10).padding(.top, 9)
+            .frame(height: 52, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .accessibilityLabel(L("界面语言")).accessibilityValue(value)
     }
 
     private func row(_ step: SettingsStep) -> some View {

@@ -61,7 +61,7 @@ final class NotchOverlayController {
 
     private func announce(_ line: String, _ detail: String?) {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-            .announcement: [line, detail].compactMap { $0 }.joined(separator: "，"),
+            .announcement: [line, detail].compactMap { $0 }.joined(separator: L("，")),
             .priority: NSAccessibilityPriorityLevel.medium.rawValue,
         ])
     }

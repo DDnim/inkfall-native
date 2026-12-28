@@ -17,8 +17,8 @@ public enum TextGenerationAPI {
 
         public var errorDescription: String? {
             switch self {
-            case .malformedResponse: return "响应解析失败"
-            case .emptyResult(let provider): return "\(provider.label) 返回了空结果"
+            case .malformedResponse: return L("响应解析失败")
+            case .emptyResult(let provider): return L("\(provider.label) 返回了空结果")
             }
         }
     }

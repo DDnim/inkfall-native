@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 菜单栏工具：无 Dock 图标（等价于 LSUIElement）。
         NSApp.setActivationPolicy(.accessory)
         AppDelegate.shared = self
+        UIText.language = store.uiLanguage
 
         installStatusItem()
         installEditMenu()
@@ -316,18 +317,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `paste:` 之类的动作。只有菜单栏图标的 App 没有主菜单，于是设置窗里的
     /// key 怎么按 ⌘V 都粘不进去，只能右键。
     private func installEditMenu() {
-        let edit = NSMenu(title: "编辑")
-        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: L("编辑"))
+        edit.addItem(withTitle: L("撤销"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: L("重做"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        edit.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        edit.addItem(withTitle: L("剪切"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: L("拷贝"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: L("粘贴"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: L("全选"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: L("关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let main = NSMenu()
-        main.addItem(withTitle: "落音", action: nil, keyEquivalent: "").submenu = NSMenu()
-        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        main.addItem(withTitle: L("落音"), action: nil, keyEquivalent: "").submenu = NSMenu()
+        main.addItem(withTitle: L("编辑"), action: nil, keyEquivalent: "").submenu = edit
         NSApp.mainMenu = main
     }
 
@@ -367,7 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task { @MainActor in AppDelegate.shared?.watchPermissions() }
         }
         guard let button = statusItem?.button else { return }
-        button.toolTip = ready ? "Inkfall" : "Inkfall：\(missingPermission.0)"
+        button.toolTip = ready ? "Inkfall" : L("Inkfall：\(missingPermission.0)")
         guard !ready else { return statusDot.removeFromSuperview() }
         statusDot.setFrameOrigin(NSPoint(x: button.bounds.maxX - 9, y: button.isFlipped ? button.bounds.maxY - 10 : 3))
         statusDot.autoresizingMask = [.minXMargin]
@@ -375,8 +376,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var missingPermission: (String, String) {
-        permissions.isGranted(.accessibility) ? ("还差麦克风权限", "录不了音，点这里打开")
-                                              : ("还差辅助功能权限", "快捷键没有反应，点这里打开")
+        permissions.isGranted(.accessibility) ? (L("还差麦克风权限"), L("录不了音，点这里打开"))
+                                              : (L("还差辅助功能权限"), L("快捷键没有反应，点这里打开"))
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -391,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.target = self
             item.isEnabled = action != nil
             if let note {
-                if #available(macOS 14.4, *) { item.subtitle = note } else { item.title = "\(title)：\(note)" }
+                if #available(macOS 14.4, *) { item.subtitle = note } else { item.title = L("\(title)：\(note)") }
             }
             menu.addItem(item)
             return item
@@ -407,23 +408,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if permissions.requiredSatisfied {
-            shortcut("按住说话", store.shortcuts.overlayHold)
-            shortcut("切换录音", store.shortcuts.toggleRecording)
+            shortcut(L("按住说话"), store.shortcuts.overlayHold)
+            shortcut(L("切换录音"), store.shortcuts.toggleRecording)
         } else {
             let (title, note) = missingPermission
             add(title, note, #selector(showPermissions)).image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
-                                                                         accessibilityDescription: "需要处理")
+                                                                         accessibilityDescription: L("需要处理"))
         }
         menu.addItem(.separator())
         // 实验功能：在设置里打开了才出现，在这里可以随手关掉。
         if store.settings.faceToTalkEnabled {
-            let status = head.summary + (head.offset.map { "，偏了 \(abs($0))°" } ?? "")
-            add("面向说话（实验）", status, #selector(turnOffFacing)).state = .on
-            if head.state != .lost { _ = add("我现在正对着 Mac", nil, #selector(calibrateFacing)) }
+            let status = head.offset.map { L("\(head.summary)，偏了 \(abs($0))°") } ?? head.summary
+            add(L("面向说话（实验）"), status, #selector(turnOffFacing)).state = .on
+            if head.state != .lost { _ = add(L("我现在正对着 Mac"), nil, #selector(calibrateFacing)) }
             menu.addItem(.separator())
         }
-        _ = add("设置…", nil, #selector(showSettings), key: ",")
-        _ = add("退出 Inkfall", nil, #selector(quit), key: "q")
+        _ = add(L("设置…"), nil, #selector(showSettings), key: ",")
+        _ = add(L("退出 Inkfall"), nil, #selector(quit), key: "q")
     }
 
     @objc private func turnOffFacing() {
@@ -454,6 +455,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showOnboarding(step: OnboardingView.Step(rawValue: (Int(page.suffix(1)) ?? 1) - 1) ?? .permissions)
         } else {
             hub.show(page: SettingsStep(rawValue: page) ?? .speak)
+        }
+        // 窗口开着时再换语言，和在侧栏里选是同一条路。
+        if let raw = arguments.firstIndex(of: "--language").flatMap({ arguments[safe: $0 + 1] }),
+           let language = AppLanguage(rawValue: raw) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in store.settings.appLanguage = language }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [self] in
             guard let view = onboardingWindow?.contentView ?? hub.debugContentView else { exit(1) }
@@ -559,14 +565,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func runNotchShot(directory: String) {
         let states: [(String, OverlayNotice, String)] = [
             ("waiting", .init(.waiting), ""), ("recording", .init(.recording), "0:07"), ("long", .init(.recording), "12:40"),
-            ("transcribing", .init(.transcribing), "转写"), ("processing", .init(.processing), "整理"),
+            ("transcribing", .init(.transcribing), OverlayNotice.transcribing), ("processing", .init(.processing), OverlayNotice.processing),
             ("success", .pasted(.inserted, appName: "WTome"), ""),
             ("sent", .pasted(.inserted, appName: "WTome", sending: .send), "↵"),
-            ("short", .init(.cancelled, "太短了，没录上"), ""),
+            ("short", .init(.cancelled, L("太短了，没录上")), ""),
             ("closed", .pasted(.targetClosed, appName: "Xcode"), ""),
-            ("unsent", .pasted(.inserted, appName: "终端", sending: .unreadable), ""),
-            ("fallback", .pasted(.inserted, appName: "WTome", remark: "还没配 Groq 的 key，用本机转写的"), ""),
-            ("failed", .init(.error, "没转成文字", detail: "Groq 401：Invalid API Key。这个 key 可能已经停用了，换一个再试"), ""),
+            ("unsent", .pasted(.inserted, appName: L("终端"), sending: .unreadable), ""),
+            ("fallback", .pasted(.inserted, appName: "WTome", remark: L("还没配 Groq 的 key，用本机转写的")), ""),
+            ("failed", .init(.error, L("没转成文字"), detail: L("Groq 401：Invalid API Key。这个 key 可能已经停用了，换一个再试")), ""),
         ]
         var failed = false
         for flat in [false, true] {
@@ -1239,7 +1245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 切换录音进行中时，右⌥ 按住不另起一段 —— 一个麦克风不能同时喂两条管线。
         guard !toggleOwnsRecorder else { return }
         guard recorder.microphoneAuthorized else {
-            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风权限没有打开")))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1249,7 +1255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try recorder.start()
         } catch {
             Log.write("hotkey: 起录失败 \(error)")
-            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风没能启动，再按一次试试")))
             return
         }
         holdOwnsRecorder = true
@@ -1270,7 +1276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
+            flash(.init(.error, L("这一段没录下来"), detail: L("麦克风中途停了")))
             return
         }
         submit(audio, tag: "hotkey")
@@ -1283,7 +1289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         yieldFaceToHotkey()
         guard !recorder.isRecording else { return }
         guard recorder.microphoneAuthorized else {
-            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风权限没有打开")))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1293,7 +1299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try recorder.start()
         } catch {
             Log.write("toggle: 起录失败 \(error)")
-            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风没能启动，再按一次试试")))
             return
         }
         toggleOwnsRecorder = true
@@ -1314,7 +1320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
+            flash(.init(.error, L("这一段没录下来"), detail: L("麦克风中途停了")))
             return
         }
         submit(audio, tag: "toggle")
@@ -1364,7 +1370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !recorder.isRecording, !holdOwnsRecorder, !toggleOwnsRecorder else { return faceGesture.reset() }
         guard recorder.microphoneAuthorized else {
             faceGesture.reset()
-            flash(.init(.error, "录不了音", detail: "麦克风权限没有打开"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风权限没有打开")))
             return
         }
         if store.settings.micGainBoostEnabled {
@@ -1375,7 +1381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             faceGesture.reset()
             Log.write("face: 起录失败 \(error)")
-            flash(.init(.error, "录不了音", detail: "麦克风没能启动，再按一次试试"))
+            flash(.init(.error, L("录不了音"), detail: L("麦克风没能启动，再按一次试试")))
             return
         }
         faceOwnsRecorder = true
@@ -1415,7 +1421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard recorder.isRecording else { return }
         stopLevelTicker()
         guard let audio = try? recorder.stop() else {
-            flash(.init(.error, "这一段没录下来", detail: "麦克风中途停了"))
+            flash(.init(.error, L("这一段没录下来"), detail: L("麦克风中途停了")))
             return
         }
         finishFace(audio, touched: touched)
@@ -1462,8 +1468,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard verdict == .submit else {
             Log.write("\(tag): 丢弃 \(verdict.rawValue) durationMs=\(audio.durationMs)")
             switch verdict {
-            case .tooShort: flash(.init(.cancelled, "太短了，没录上"))
-            case .silent: flash(.init(.cancelled, "没有听到声音"))
+            case .tooShort: flash(.init(.cancelled, L("太短了，没录上")))
+            case .silent: flash(.init(.cancelled, L("没有听到声音")))
             case .submit: break
             }
             return
@@ -1484,14 +1490,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = store.settings
         let modelID = settings.selectedLocalModelId
         let target = sending == nil ? pasteTarget : faceTarget
-        notch.show(state: .transcribing, trailing: "转写")
+        notch.show(state: .transcribing, trailing: OverlayNotice.transcribing)
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("inkfall-take-\(UUID().uuidString).wav")
         do {
             try audio.data.write(to: url)
         } catch {
-            flash(.init(.error, "没转成文字", detail: "临时文件写不进去，磁盘可能满了"))
+            flash(.init(.error, L("没转成文字"), detail: L("临时文件写不进去，磁盘可能满了")))
             return
         }
 
@@ -1516,7 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch {
                 Log.write("transcribe: 失败 \(error)")
                 await MainActor.run {
-                    AppDelegate.shared?.flash(.init(.error, "没转成文字", detail: Self.short(error)))
+                    AppDelegate.shared?.flash(.init(.error, L("没转成文字"), detail: Self.short(error)))
                 }
             }
         }
@@ -1535,7 +1541,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          durationMs: UInt64, route: String = "local",
                          sending: FaceSend? = nil) {
         guard !result.text.trimmingCharacters(in: .whitespaces).isEmpty else {
-            flash(.init(.cancelled, "没听清"))
+            flash(.init(.cancelled, L("没听清")))
             return
         }
         Log.write(String(format: "transcribe: %@ %.2fs lang=%@ → %d 字",
@@ -1550,7 +1556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 settings: store.settings,
                 durationMs: durationMs,
                 onRemoteStart: { [weak self] _ in
-                    self?.notch.show(state: .processing, trailing: "整理")
+                    self?.notch.show(state: .processing, trailing: OverlayNotice.processing)
                 })
             // 他正打着字就等他停手，别插进半个拼音中间；一直不停手也不能一直等。
             for _ in 0..<50 where sending != nil && HeadTracker.now - RealInput.last() < 1 {
@@ -1576,7 +1582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         sending: FaceSend? = nil) {
         let text = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            flash(.init(.cancelled, "没听清"))
+            flash(.init(.cancelled, L("没听清")))
             return
         }
         // ⚠️ 提示不能在这里 flash：粘完的结果会在几十毫秒内把它盖掉，
@@ -2042,7 +2048,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 @MainActor
 @Observable
 final class SettingsStore {
-    var settings: AppSettings
+    var settings: AppSettings {
+        didSet { if settings.appLanguage != oldValue.appLanguage { UIText.language = uiLanguage } }
+    }
+    /// 界面现在用哪种语言。「跟随系统」也认系统设置里单独给 Inkfall 指定的语言。
+    var uiLanguage: UILanguage { .resolve(settings.appLanguage, preferred: Locale.preferredLanguages) }
     /// 快捷键单独一个文件（与现有磁盘布局一致，不塞进 settings.json）。
     var shortcuts: ShortcutsConfig
 
@@ -2050,7 +2060,8 @@ final class SettingsStore {
     private static let nativeBundleID = "app.inkfall.native"
 
     init() {
-        var loaded = AppSettings()
+        // 第一次用：说的语言先跟着系统走，不然英文、日文用户的话会被当成中文转写。
+        var loaded = AppSettings.firstRun(preferredLanguages: Locale.preferredLanguages)
         if let data = try? Data(contentsOf: Self.source("settings.json")),
            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
             loaded = decoded

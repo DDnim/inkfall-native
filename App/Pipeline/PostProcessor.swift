@@ -56,7 +56,7 @@ enum PostProcessor {
         guard let url = TextGenerationAPI.endpoint(provider: provider, model: model),
               let body = TextGenerationAPI.body(provider: provider, model: model,
                                                 instructions: instructions, input: input) else {
-            return .failure(.init(kind: .other, message: "请求构造失败"))
+            return .failure(.init(kind: .other, message: L("请求构造失败")))
         }
 
         var request = URLRequest(url: url)
@@ -98,12 +98,12 @@ enum PostProcessor {
     private static func message(status: Int, code: String,
                                 kind: CloudFailureKind, provider: CloudProvider) -> String {
         switch kind {
-        case .auth: return "\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了"
-        case .quota: return "\(provider.label) 的额度用完了（\(status)）"
-        case .serverError: return "\(provider.label) 服务端故障（\(status)）"
+        case .auth: return L("\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
+        case .quota: return L("\(provider.label) 的额度用完了（\(status)）")
+        case .serverError: return L("\(provider.label) 服务端故障（\(status)）")
         default:
-            return code.isEmpty ? "\(provider.label) 返回 \(status)"
-                                : "\(provider.label) 返回 \(status)：\(code)"
+            return code.isEmpty ? L("\(provider.label) 返回 \(status)")
+                                : L("\(provider.label) 返回 \(status)：\(code)")
         }
     }
 

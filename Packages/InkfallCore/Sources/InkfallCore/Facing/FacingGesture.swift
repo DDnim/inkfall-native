@@ -129,10 +129,10 @@ public enum AutoSend {
     public static func whyNot(_ decision: Decision) -> String? {
         switch decision {
         case .send, .off: return nil
-        case .notInPlace: return "那个窗口不在最前面了"
-        case .typed: return "你动了键盘或鼠标"
-        case .unreadable: return "看不到输入框"
-        case .textMissing: return "没看到文字进去"
+        case .notInPlace: return L("那个窗口不在最前面了")
+        case .typed: return L("你动了键盘或鼠标")
+        case .unreadable: return L("看不到输入框")
+        case .textMissing: return L("没看到文字进去")
         }
     }
 }

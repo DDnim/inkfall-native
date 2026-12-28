@@ -30,10 +30,10 @@ public enum TranscriptionAPI {
 
         public var errorDescription: String? {
             switch self {
-            case .noAudio: return "没有音频"
-            case .audioTooLarge: return "音频超过 25 MB"
-            case .malformedResponse: return "响应解析失败"
-            case .emptyTranscript(let label): return "\(label) 返回了空转写"
+            case .noAudio: return L("没有音频")
+            case .audioTooLarge: return L("音频超过 25 MB")
+            case .malformedResponse: return L("响应解析失败")
+            case .emptyTranscript(let label): return L("\(label) 返回了空转写")
             }
         }
     }

@@ -89,16 +89,16 @@ enum CloudTranscriber {
                                 route: TranscriptionAPI.Route, body: Data) -> String {
         switch kind {
         case .auth:
-            return "\(route.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了"
-        case .quota: return "\(route.label) 的额度用完了（\(status)）"
-        case .serverError: return "\(route.label) 服务端故障（\(status)）"
+            return L("\(route.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
+        case .quota: return L("\(route.label) 的额度用完了（\(status)）")
+        case .serverError: return L("\(route.label) 服务端故障（\(status)）")
         default:
             // 先要服务端那句给人看的话，再退到错误码，最后才截一段响应体 ——
             // 一坨多行 JSON 对着用户弹出来等于没说。
             let human = TextGenerationAPI.errorMessage(in: body)
             let detail = !human.isEmpty ? human : (!code.isEmpty ? code : truncated(body))
-            return detail.isEmpty ? "\(route.errorLabel) 返回 \(status)"
-                                  : "\(route.errorLabel) 返回 \(status)：\(detail)"
+            return detail.isEmpty ? L("\(route.errorLabel) 返回 \(status)")
+                                  : L("\(route.errorLabel) 返回 \(status)：\(detail)")
         }
     }
 

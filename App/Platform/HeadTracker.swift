@@ -105,13 +105,13 @@ final class HeadTracker {
 
     /// 给菜单和设置页的那一句。
     var summary: String {
-        if denied { return "没有「运动与健身」权限" }
-        guard isRunning else { return "未开启" }
+        if denied { return L("没有「运动与健身」权限") }
+        guard isRunning else { return L("未开启") }
         switch state {
-        case .lost: return "没有收到 AirPods 的数据"
-        case .uncalibrated: return "还不知道哪边是 Mac"
-        case .away: return "没有面向 Mac"
-        case .facing, .leaving: return "面向 Mac"
+        case .lost: return L("没有收到 AirPods 的数据")
+        case .uncalibrated: return L("还不知道哪边是 Mac")
+        case .away: return L("没有面向 Mac")
+        case .facing, .leaving: return L("面向 Mac")
         }
     }
 }

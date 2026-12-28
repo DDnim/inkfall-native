@@ -8,7 +8,7 @@
 
 > **状态：减法版重构中（2026-09-23 起）。** 桌面端只保留两个快捷键功能，
 > 其余（落笔笔记、贾维斯、问助手、截图、本地集成 API）已整体砍掉。
-> 自动更新、本地化还没接：新版要自己下载，界面只有中文。
+> 自动更新还没接：新版要自己下载。
 > 范围见 milestone [减法版](https://github.com/DDnim/inkfall-native/milestone/7)。
 
 ---
@@ -44,6 +44,15 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整
 做确定性归一，**不往 verbatim 的提示词里加话**。
 
 代码分布：决策与提示词在 `InkfallCore/Text/PostProcessing*`（有单测）。
+
+### 界面语言
+
+简体中文、English、日本語。默认跟随系统（三种都不是就用英文），在设置窗左下角的地球图标里换，马上生效。
+第一次用时，「说的语言」也跟着系统语言走。
+
+界面文字在代码里写中文，外面套 `L("…")`；英文和日文在 `InkfallCore/Localization/UIStrings.swift`。
+漏翻、忘了套 `L`、没人用的译文都由 `LocalizationTests` 拦下。日志、自测输出和提示词不翻。
+系统权限弹窗里的话在 `App/*.lproj/InfoPlist.strings`，跟 macOS 的语言走。
 
 ---
 
@@ -116,7 +125,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**219 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**229 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证
@@ -142,7 +151,7 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
 | `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |
-| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--mode` `--preset` `--facing on/off` `--no-permissions` `--key-field` |
+| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--language zh/en/ja` `--mode` `--preset` `--facing on/off` `--no-permissions` `--key-field` |
 | `--notch-shot <目录>` | 刘海的每种状态各画一张（有刘海、没刘海） |
 | `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` `--facing on/off` |
 | `--menu-dump` | 托盘菜单的实际结构 |

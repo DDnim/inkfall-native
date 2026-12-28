@@ -13,12 +13,12 @@ public enum SettingsStep: String, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .speak: return "说话"
-        case .facing: return "面向说话"
-        case .transcription: return "转写"
-        case .processing: return "整理"
-        case .landing: return "落字"
-        case .permissions: return "权限"
+        case .speak: return L("说话")
+        case .facing: return L("面向说话")
+        case .transcription: return L("转写")
+        case .processing: return L("整理")
+        case .landing: return L("落字")
+        case .permissions: return L("权限")
         }
     }
 }
@@ -47,45 +47,45 @@ public struct SettingsStatus: Equatable, Sendable {
         func bad(_ text: String) -> SettingsStatus { .init(text: text, broken: true) }
         switch step {
         case .speak:
-            if !facts.accessibility { return bad("快捷键没有反应") }
-            if !facts.microphone { return bad("麦克风没打开") }
+            if !facts.accessibility { return bad(L("快捷键没有反应")) }
+            if !facts.microphone { return bad(L("麦克风没打开")) }
             return .init(text: "\(shortcuts.overlayHold.compactLabel) · \(shortcuts.toggleRecording.compactLabel)")
 
         case .facing:
-            guard settings.faceToTalkEnabled else { return .init(text: "关着") }
-            if facts.motionDenied { return bad("读不到 AirPods 的朝向") }
-            return .init(text: settings.faceOnlyApp.isEmpty ? "开着，任何 App"
-                                                            : "开着，只在 \(facts.faceAppName ?? "一个 App") 里")
+            guard settings.faceToTalkEnabled else { return .init(text: L("关着")) }
+            if facts.motionDenied { return bad(L("读不到 AirPods 的朝向")) }
+            return .init(text: settings.faceOnlyApp.isEmpty ? L("开着，任何 App")
+                                                            : L("开着，只在 \(facts.faceAppName ?? L("一个 App")) 里"))
 
         case .transcription:
             guard let provider = settings.transcriptionMode.cloudProviderForSelfTest else {
-                if !facts.localModelReady { return bad("模型还没下载") }
-                return .init(text: "本机 · \(settings.transcriptionLanguageLabel)")
+                if !facts.localModelReady { return bad(L("模型还没下载")) }
+                return .init(text: L("本机 · \(settings.transcriptionLanguageLabel)"))
             }
-            if facts.missingKeys.contains(provider) { return bad("\(provider.label) 还没有 key") }
+            if facts.missingKeys.contains(provider) { return bad(L("\(provider.label) 还没有 key")) }
             return .init(text: "\(provider.label) · \(settings.transcriptionLanguageLabel)")
 
         case .processing:
-            guard settings.postProcessingEnabled else { return .init(text: "关着，原样落下") }
+            guard settings.postProcessingEnabled else { return .init(text: L("关着，原样落下")) }
             let preset = settings.postProcessingPreset
-            if preset.isLocal { return .init(text: "\(preset.label) · 本机") }
+            if preset.isLocal { return .init(text: L("\(preset.label) · 本机")) }
             if facts.missingKeys.contains(settings.postProcessingProvider) {
-                return bad("\(settings.postProcessingProvider.label) 还没有 key")
+                return bad(L("\(settings.postProcessingProvider.label) 还没有 key"))
             }
             if preset == .custom, settings.customPostProcessingPrompt
-                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return bad("还没写要求") }
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return bad(L("还没写要求")) }
             return .init(text: "\(preset.label) · \(settings.postProcessingProvider.label)")
 
         case .landing:
-            guard settings.autoPasteEnabled else { return .init(text: "只放进剪贴板") }
-            return facts.accessibility ? .init(text: "粘回说话时的窗口") : bad("粘不回去，只能复制")
+            guard settings.autoPasteEnabled else { return .init(text: L("只放进剪贴板")) }
+            return facts.accessibility ? .init(text: L("粘回说话时的窗口")) : bad(L("粘不回去，只能复制"))
 
         case .permissions:
             switch (facts.accessibility, facts.microphone) {
-            case (true, true): return .init(text: "两项都给了")
-            case (false, true): return bad("还差辅助功能")
-            case (true, false): return bad("还差麦克风")
-            case (false, false): return bad("两项都还没给")
+            case (true, true): return .init(text: L("两项都给了"))
+            case (false, true): return bad(L("还差辅助功能"))
+            case (true, false): return bad(L("还差麦克风"))
+            case (false, false): return bad(L("两项都还没给"))
             }
         }
     }
@@ -94,6 +94,6 @@ public struct SettingsStatus: Equatable, Sendable {
 public extension AppSettings {
     /// 「说的语言」：固定的那种，或自动检测。
     var transcriptionLanguageLabel: String {
-        transcriptionLanguageMode == .fixed ? fixedTranscriptionLanguage.nativeLabel : "自动检测"
+        transcriptionLanguageMode == .fixed ? fixedTranscriptionLanguage.nativeLabel : L("自动检测")
     }
 }

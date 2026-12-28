@@ -59,8 +59,7 @@ final class PostProcessingCoordinator {
                 return customPromptMissing(transcript)
             }
             guard let key = await keys.resolve(provider) else {
-                return notConfigured(transcript, what: " \(provider.label) 的 key",
-                                     id: provider.rawValue)
+                return notConfigured(transcript, provider)
             }
             onRemoteStart?(preset)
             return await send(.init(instructions: instructions,
@@ -100,7 +99,7 @@ final class PostProcessingCoordinator {
             // 回落到转写原文并保持 Done）。区别只在提示说什么。
             return Outcome(text: BasicPolisher.polish(transcript),
                            route: "basic(fallback)",
-                           notice: eligible ? "\(label.prefix { $0 != "/" }) 没连上，用基础整理的" : failure.message,
+                           notice: eligible ? L("\(label.prefix { $0 != "/" }) 没连上，用基础整理的") : failure.message,
                            isProblem: !eligible)
         }
     }
@@ -117,16 +116,16 @@ final class PostProcessingCoordinator {
 
     private func customPromptMissing(_ transcript: String) -> Outcome {
         Outcome(text: BasicPolisher.polish(transcript), route: "basic(no-prompt)",
-                notice: "自定义的要求还没写，用基础整理的", isProblem: true)
+                notice: L("自定义的要求还没写，用基础整理的"), isProblem: true)
     }
 
     /// 没配 key：**静默降级到本地润色**，只在这次运行里提醒一次。
     /// 每一句话都弹一次「你没配 key」，比不提醒还让人想砸键盘。
-    private func notConfigured(_ transcript: String, what: String, id: String) -> Outcome {
-        let first = missingKeyAnnounced.insert(id).inserted
-        Log.write("process: 缺少\(what)，回落本地整理")
+    private func notConfigured(_ transcript: String, _ provider: CloudProvider) -> Outcome {
+        let first = missingKeyAnnounced.insert(provider.rawValue).inserted
+        Log.write("process: 缺少 \(provider.label) 的 key，回落本地整理")
         return Outcome(text: BasicPolisher.polish(transcript),
                        route: "basic(no-key)",
-                       notice: first ? "还没配\(what)，用基础整理的" : nil)
+                       notice: first ? L("还没配 \(provider.label) 的 key，用基础整理的") : nil)
     }
 }

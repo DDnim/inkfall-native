@@ -12,7 +12,7 @@ public struct ShortcutKey: Codable, Sendable, Hashable {
     /// 修饰键的符号；普通键是 nil。左右只有 ⌥ 分得开（见 `Shortcut.normalize`）。
     static func symbol(_ keycode: UInt16) -> String? {
         switch Shortcut.normalize(keycode) {
-        case 61: return "右 ⌥"
+        case 61: return L("右 ⌥")
         case 58: return "⌥"
         case 55: return "⌘"
         case 56: return "⇧"

@@ -30,7 +30,7 @@ public enum PostProcessingPrompt {
 
         public var errorDescription: String? {
             switch self {
-            case .emptyCustomPrompt: return "自定义 prompt 是空的"
+            case .emptyCustomPrompt: return L("自定义 prompt 是空的")
             }
         }
     }
@@ -132,15 +132,15 @@ public extension PostProcessingPreset {
     /// 设置窗里的名字。
     var label: String {
         switch self {
-        case .basic: return "基础整理"
-        case .light: return "轻度整理"
-        case .clean: return "清理口语"
-        case .polish: return "润色表达"
-        case .summary: return "简短总结"
-        case .email: return "邮件"
-        case .notes: return "笔记"
-        case .meeting: return "会议纪要"
-        case .custom: return "自定义"
+        case .basic: return L("基础整理")
+        case .light: return L("轻度整理")
+        case .clean: return L("清理口语")
+        case .polish: return L("润色表达")
+        case .summary: return L("简短总结")
+        case .email: return L("邮件")
+        case .notes: return L("笔记")
+        case .meeting: return L("会议纪要")
+        case .custom: return L("自定义")
         }
     }
 
