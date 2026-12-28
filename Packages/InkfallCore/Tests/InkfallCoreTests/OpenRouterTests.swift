@@ -119,7 +119,7 @@ final class OpenRouterTests: XCTestCase {
     }
 
     func testKey() throws {
-        XCTAssertEqual(APIKeyNormalization.environmentVariableName(.openrouter), "OPENROUTER_API_KEY")
+        XCTAssertEqual(APIKeyNormalization.environmentVariableName(.openrouter), "INKFALL_OPENROUTER_API_KEY")
         XCTAssertEqual(try APIKeyNormalization.normalized(" Bearer sk-or-v1-abc\n", provider: .openrouter), "sk-or-v1-abc")
     }
 
