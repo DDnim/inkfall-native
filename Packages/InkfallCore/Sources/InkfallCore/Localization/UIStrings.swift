@@ -174,7 +174,7 @@ enum UIStrings {
         "下载进度": ("Download progress", "ダウンロードの進み具合"),
         "模型还没下载": ("Model not downloaded", "モデル未ダウンロード"),
         "本机 · {}": ("This Mac · {}", "この Mac · {}"),
-        "{} 还没有 key": ("No {} key yet", "{} のキーがありません"),
+        "{} 还没有 key": ("No {} key yet", "{} のキーなし"),
     ]
 
     static let processing: [String: Entry] = [
