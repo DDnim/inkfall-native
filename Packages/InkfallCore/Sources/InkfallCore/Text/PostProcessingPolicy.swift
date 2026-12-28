@@ -90,4 +90,17 @@ public extension AppSettings {
         case .cohere: return ""   // 不做加工；`sanitize()` 不会让它留在这里
         }
     }
+
+    /// 给某个预设换模型，只动**当前供应商**那一格：
+    /// 别的预设、别的供应商各记各的，切回去时还是原来选的。
+    mutating func setPostProcessingModel(_ model: String, for preset: PostProcessingPreset) {
+        var config = postProcessingPresetModels[preset.rawValue] ?? .default(for: preset)
+        switch postProcessingProvider {
+        case .openai: config.openaiModel = model
+        case .groq: config.groqModel = model
+        case .gemini: config.geminiModel = model
+        case .cohere: return
+        }
+        postProcessingPresetModels[preset.rawValue] = config
+    }
 }

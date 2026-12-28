@@ -86,7 +86,7 @@ struct TranscriptionPage: View {
         switch p {
         case .openai: return ProviderModels.openAITranscription
         case .groq: return ProviderModels.groqTranscription
-        case .gemini: return ProviderModels.gemini
+        case .gemini: return ProviderModels.geminiTranscription
         case .cohere: return ProviderModels.cohereTranscription
         }
     }
@@ -239,10 +239,17 @@ struct ProcessingPage: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+    private static let traits = [
+        "gpt-6-luna": "快，最便宜", "gpt-6.1-terra": "文笔更自然", "gpt-6.2-sol": "最强，慢一些",
+        "openai/gpt-oss-20b": "最快", "openai/gpt-oss-120b": "更强",
+        "gemini-3.5-flash-lite": "快", "gemini-helium": "更强",
+    ]
+
     /// 整理跟着转写用同一家；本机和 Cohere 只会转写，才要另选。
     private var provider: some View {
         let mode = model.settings.transcriptionMode
         let current = model.settings.postProcessingProvider
+        let preset = model.settings.postProcessingPreset
         let missing = model.keys.isMissing(current)
         let why = mode == .local ? "本机只做转写，所以这里另选一家。整理时文字会发给它。"
             : mode == .cohere ? "Cohere 只做转写，所以这里另选一家。" : "和转写用同一家。"
@@ -257,6 +264,17 @@ struct ProcessingPage: View {
                 } else {
                     Text(current.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.text)
                 }
+            }
+            SettingRow(title: "模型", note: "只用在「\(preset.label)」上，别的整理方式各记各的。",
+                       ruled: false, minHeight: 40) {
+                Picker("模型", selection: Binding(
+                    get: { model.settings.postProcessingModel(for: preset) },
+                    set: { model.settings.setPostProcessingModel($0, for: preset) })) {
+                    ForEach(ProviderModels.postProcessing(current), id: \.self) { id in
+                        Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")).tag(id)
+                    }
+                }
+                .labelsHidden().fixedSize()
             }
             SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
         }

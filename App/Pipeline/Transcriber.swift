@@ -89,7 +89,7 @@ final class Transcriber: Sendable {
                 throw LocalTranscriber.Failure.noSpeech(success.text)
             }
             let text = VocabularyCorrector(replacements: request.replacements).apply(success.text)
-            // verbose_json 没给语言（gpt-4o-*-transcribe / Gemini）时，用请求的那个 ——
+            // verbose_json 没给语言（gpt-transcribe 没把握时 / Gemini）时，用请求的那个 ——
             // 固定模式下它就是答案，自动模式下它是 nil，投票会跳过。
             let result = LocalTranscriber.Result(text: text,
                                                  language: success.language ?? request.language,

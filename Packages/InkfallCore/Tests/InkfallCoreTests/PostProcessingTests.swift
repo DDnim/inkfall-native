@@ -158,11 +158,52 @@ final class PostProcessingPolicyTests: XCTestCase {
     /// 每个预设可以单独配模型；快档用小模型，重活儿用大模型。
     func testPerPresetModelSelection() {
         var s = settings(preset: .meeting)
-        XCTAssertEqual(s.postProcessingModel(for: .meeting), "qwen/qwen3-32b")
+        XCTAssertEqual(s.postProcessingModel(for: .meeting), "openai/gpt-oss-120b")
         XCTAssertEqual(s.postProcessingModel(for: .light), "openai/gpt-oss-20b")
         s.postProcessingProvider = .openai
-        XCTAssertEqual(s.postProcessingModel(for: .light), "gpt-4o-mini")
-        XCTAssertEqual(s.postProcessingModel(for: .meeting), "gpt-4.1")
+        XCTAssertEqual(s.postProcessingModel(for: .light), "gpt-6-luna")
+        XCTAssertEqual(s.postProcessingModel(for: .meeting), "gpt-6.1-terra")
+    }
+
+    /// 选的模型只管这一种整理方式、这一家供应商，而且真的会被送出去、存得住。
+    func testPickedModelStaysWithItsPresetAndProvider() throws {
+        var s = settings(preset: .light)
+        s.setPostProcessingModel("openai/gpt-oss-120b", for: .light)
+        s.sanitize()
+        XCTAssertEqual(PostProcessingPolicy.decide(settings: s, durationMs: 5_000, transcript: sentence),
+                       .cloud(preset: .light, provider: .groq, model: "openai/gpt-oss-120b"))
+        XCTAssertEqual(s.postProcessingModel(for: .clean), "openai/gpt-oss-20b")
+        s.postProcessingProvider = .gemini
+        XCTAssertEqual(s.postProcessingModel(for: .light), "gemini-3.5-flash-lite")
+        s.postProcessingProvider = .groq
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back.postProcessingModel(for: .light), "openai/gpt-oss-120b")
+    }
+
+    /// 0.3.0 写在盘上的就是这些型号，有的已经下线。读进来要换成现行的。
+    func testRetiredModelsOnDiskMoveToCurrentOnes() throws {
+        let old = """
+        {"selectedOpenAiModel":"gpt-4o-mini-transcribe","selectedGeminiModel":"gemini-3.1-flash-lite-preview",
+         "postProcessingPresetModels":{
+          "light":{"provider":"openai","openaiModel":"gpt-4o-mini","groqModel":"openai/gpt-oss-20b","geminiModel":"gemini-3.1-flash-lite-preview"},
+          "meeting":{"provider":"openai","openaiModel":"gpt-4.1","groqModel":"qwen/qwen3-32b","geminiModel":"gemini-3-flash-preview"}}}
+        """
+        var s = try JSONDecoder().decode(AppSettings.self, from: Data(old.utf8))
+        s.sanitize()
+        XCTAssertEqual(s.selectedOpenAiModel, "gpt-transcribe")
+        XCTAssertEqual(s.selectedGeminiModel, "gemini-3.5-flash-lite")
+        XCTAssertEqual(s.postProcessingPresetModels["light"], .default(for: .light))
+        XCTAssertEqual(s.postProcessingPresetModels["meeting"], .default(for: .meeting))
+        XCTAssertEqual(s.postProcessingPresetModels["meeting"]?.groqModel, "openai/gpt-oss-120b")
+    }
+
+    func testEveryDefaultIsSelectable() {
+        for provider in CloudProvider.postProcessing {
+            for fast in [true, false] {
+                XCTAssertTrue(ProviderModels.postProcessing(provider)
+                    .contains(ProviderModels.postProcessingDefault(provider, fast: fast)))
+            }
+        }
     }
 
 }
@@ -271,33 +312,38 @@ final class TextGenerationAPITests: XCTestCase {
     /// OpenAI / Groq 走 Responses API：`instructions` + `input` 两段，
     /// 不是 chat/completions 的 messages 数组。
     func testResponsesAPIBody() {
-        let body = json(TextGenerationAPI.body(provider: .openai, model: "gpt-4.1-mini",
+        let body = json(TextGenerationAPI.body(provider: .openai, model: "gpt-6-luna",
                                                instructions: "做这个", input: "这段话"))
-        XCTAssertEqual(body["model"] as? String, "gpt-4.1-mini")
+        XCTAssertEqual(body["model"] as? String, "gpt-6-luna")
         XCTAssertEqual(body["instructions"] as? String, "做这个")
         XCTAssertEqual(body["input"] as? String, "这段话")
-        XCTAssertNil(body["reasoning"], "OpenAI 不带 reasoning")
+        XCTAssertNil(body["temperature"], "gpt-6 系列不收温度")
     }
 
-    /// gpt-oss 默认会在思考上花掉大量 token，而加工是高频小活儿。
-    func testGroqGptOssGetsLowReasoningEffort() {
-        let oss = json(TextGenerationAPI.body(provider: .groq, model: "openai/gpt-oss-20b",
-                                              instructions: "a", input: "b"))
-        XCTAssertEqual((oss["reasoning"] as? [String: Any])?["effort"] as? String, "low")
-
-        let qwen = json(TextGenerationAPI.body(provider: .groq, model: "qwen/qwen3-32b",
-                                               instructions: "a", input: "b"))
-        XCTAssertNil(qwen["reasoning"])
+    /// 默认都会先想一阵，而加工是高频小活儿：能关就关，关不掉的压到 low。
+    func testReasoningIsOffOrLowForEveryModel() {
+        let expected = ["gpt-6-luna": "none", "gpt-6.1-terra": "none", "gpt-6.2-sol": "low",
+                        "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low"]
+        for provider in [CloudProvider.openai, .groq] {
+            for model in ProviderModels.postProcessing(provider) {
+                let body = json(TextGenerationAPI.body(provider: provider, model: model,
+                                                       instructions: "a", input: "b"))
+                XCTAssertNotNil(expected[model], "新加的型号要先定思考档位：\(model)")
+                XCTAssertEqual((body["reasoning"] as? [String: Any])?["effort"] as? String, expected[model], model)
+            }
+        }
     }
 
-    /// Gemini 没有 instructions 字段，两段拼一起；温度是生成档的 0.2。
+    /// Gemini 没有 instructions 字段，两段拼一起；思考压到最低，不发温度。
     func testGeminiBody() {
-        let body = json(TextGenerationAPI.body(provider: .gemini, model: "gemini-3-flash-preview",
+        let body = json(TextGenerationAPI.body(provider: .gemini, model: "gemini-helium",
                                                instructions: "做这个", input: "这段话"))
         let contents = body["contents"] as? [[String: Any]]
         let parts = contents?.first?["parts"] as? [[String: Any]]
         XCTAssertEqual(parts?.first?["text"] as? String, "做这个\n\n这段话")
-        XCTAssertEqual((body["generationConfig"] as? [String: Any])?["temperature"] as? Double, 0.2)
+        let config = body["generationConfig"] as? [String: Any]
+        XCTAssertEqual((config?["thinkingConfig"] as? [String: Any])?["thinkingLevel"] as? String, "minimal")
+        XCTAssertNil(config?["temperature"])
     }
 
     func testEndpointsAndHeaders() {

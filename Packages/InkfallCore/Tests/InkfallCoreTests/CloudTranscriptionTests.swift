@@ -68,20 +68,47 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testOpenAIEndpointAndAutoLanguageOmitsField() throws {
         let prepared = try TranscriptionAPI.prepare(
-            route: .openai(model: "gpt-4o-mini-transcribe", key: "sk-1"),
+            route: .openai(model: "gpt-transcribe", key: "sk-1"),
             audio: audio, language: nil, boundary: "B")
         XCTAssertEqual(prepared.url.absoluteString, "https://api.openai.com/v1/audio/transcriptions")
         XCTAssertEqual(prepared.headers["Authorization"], "Bearer sk-1")
         let body = String(decoding: prepared.body, as: UTF8.self)
-        XCTAssertFalse(body.contains("name=\"language\""))
-        // gpt-4o-*-transcribe 不支持 verbose_json，传了会 400。
+        XCTAssertFalse(body.contains("name=\"language"))
+        // gpt-transcribe 不支持 verbose_json。
         XCTAssertFalse(body.contains("verbose_json"))
     }
 
-    func testOpenAIWhisper1RequestsVerboseJSON() throws {
-        let prepared = try TranscriptionAPI.prepare(
-            route: .openai(model: "whisper-1", key: "sk-1"), audio: audio, language: nil, boundary: "B")
-        XCTAssertTrue(String(decoding: prepared.body, as: UTF8.self).contains("verbose_json"))
+    /// gpt-transcribe 用复数的 `languages[]`，不能和 `language` 一起发；
+    /// 听出来的语言也在 `languages` 里，只有一种时才算数。
+    func testOpenAILanguagesArePlural() throws {
+        let route = TranscriptionAPI.Route.openai(model: "gpt-transcribe", key: "sk-1")
+        let body = String(decoding: try TranscriptionAPI.prepare(
+            route: route, audio: audio, language: "zh", boundary: "B").body, as: UTF8.self)
+        XCTAssertTrue(body.contains("name=\"languages[]\"\r\n\r\nzh\r\n"))
+        XCTAssertFalse(body.contains("name=\"language\""))
+        func language(_ json: String) throws -> String? {
+            try TranscriptionAPI.parse(route: route, data: Data(json.utf8)).language
+        }
+        XCTAssertEqual(try language(#"{"text":"你好","languages":[{"code":"zh"}]}"#), "zh")
+        XCTAssertNil(try language(#"{"text":"你好 hi","languages":[{"code":"zh"},{"code":"en"}]}"#))
+        XCTAssertNil(try language(#"{"text":"你好","languages":[]}"#))
+    }
+
+    /// 专用转写型号只收音频，语言走 `audioTranscriptionConfig`。
+    func testGeminiDedicatedModelSendsAudioOnly() throws {
+        func object(_ language: String?) throws -> [String: Any] {
+            let prepared = try TranscriptionAPI.prepare(
+                route: .gemini(model: "gemini-transcribe-1", key: "g-1"), audio: audio,
+                language: language, languageInstruction: "Transcribe in Chinese.")
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: prepared.body) as? [String: Any])
+        }
+        let fixed = try object("zh")
+        let parts = try XCTUnwrap((fixed["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]])
+        XCTAssertEqual(parts.count, 1)
+        XCTAssertNotNil(parts[0]["inline_data"])
+        let config = (fixed["generationConfig"] as? [String: Any])?["audioTranscriptionConfig"] as? [String: Any]
+        XCTAssertEqual(config?["languageCodes"] as? [String], ["cmn-Hans-CN"])
+        XCTAssertNil(try object(nil)["generationConfig"])
     }
 
     func testVocabularyBecomesPrompt() throws {
@@ -133,10 +160,10 @@ final class TranscriptionAPITests: XCTestCase {
         let policy = TranscriptionLanguagePolicy(mode: .auto, fixed: .zh, preferred: [])
         let instruction = TranscriptionAPI.geminiLanguageInstruction(policy: policy, requested: "zh")
         let prepared = try TranscriptionAPI.prepare(
-            route: .gemini(model: "gemini-3.1-flash-lite-preview", key: "g-1"),
+            route: .gemini(model: "gemini-3.5-flash-lite", key: "g-1"),
             audio: audio, language: "zh", languageInstruction: instruction)
         XCTAssertEqual(prepared.url.absoluteString,
-                       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent")
+                       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
         XCTAssertEqual(prepared.headers["x-goog-api-key"], "g-1")
         XCTAssertEqual(prepared.headers["Content-Type"], "application/json")
 
@@ -150,8 +177,7 @@ final class TranscriptionAPITests: XCTestCase {
         let inline = try XCTUnwrap(parts[1]["inline_data"] as? [String: Any])
         XCTAssertEqual(inline["mime_type"] as? String, "audio/wav")
         XCTAssertEqual(inline["data"] as? String, Data("RIFFxxxx".utf8).base64EncodedString())
-        let config = try XCTUnwrap(object["generationConfig"] as? [String: Any])
-        XCTAssertEqual(config["temperature"] as? Double, 0.0)
+        XCTAssertNil(object["generationConfig"], "温度从 3.5 起弃用")
     }
 
     func testGeminiLanguageInstructionFollowsPolicy() {
@@ -243,12 +269,10 @@ final class TranscriptionAPITests: XCTestCase {
         XCTAssertEqual(TranscriptionAPI.model(for: .groq, settings: settings), "whisper-large-v3")
         settings.selectedGroqModel = "made-up"
         XCTAssertEqual(TranscriptionAPI.model(for: .groq, settings: settings), "whisper-large-v3-turbo")
-        settings.selectedOpenAiModel = "whisper-1"
-        XCTAssertEqual(TranscriptionAPI.model(for: .openai, settings: settings), "whisper-1")
         settings.selectedOpenAiModel = "nope"
-        XCTAssertEqual(TranscriptionAPI.model(for: .openai, settings: settings), "gpt-4o-mini-transcribe")
+        XCTAssertEqual(TranscriptionAPI.model(for: .openai, settings: settings), "gpt-transcribe")
         settings.selectedGeminiModel = "nope"
-        XCTAssertEqual(TranscriptionAPI.model(for: .gemini, settings: settings), "gemini-3.1-flash-lite-preview")
+        XCTAssertEqual(TranscriptionAPI.model(for: .gemini, settings: settings), "gemini-3.5-flash-lite")
     }
 
     /// 降级只在网络/5xx；鉴权/配额必须浮出来（A15）。这条已有单测，这里只钉

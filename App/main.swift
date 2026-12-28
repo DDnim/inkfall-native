@@ -1903,10 +1903,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let preset = PostProcessingPreset(rawValue: raw) {
             store.settings.postProcessingPreset = preset
         }
+        if let raw = arguments.firstIndex(of: "--provider").flatMap({ arguments[safe: $0 + 1] }),
+           let provider = CloudProvider(rawValue: raw) {
+            store.settings.postProcessingProvider = provider
+        }
+        if let raw = arguments.firstIndex(of: "--model").flatMap({ arguments[safe: $0 + 1] }) {
+            store.settings.setPostProcessingModel(raw, for: store.settings.postProcessingPreset)
+        }
 
         emit("加工设置：开关=\(store.settings.postProcessingEnabled ? "开" : "关") "
              + "预设=\(store.settings.postProcessingPreset.label) "
-             + "供应商=\(store.settings.postProcessingProvider.label)")
+             + "供应商=\(store.settings.postProcessingProvider.label) "
+             + "模型=\(store.settings.postProcessingModel(for: store.settings.postProcessingPreset))")
 
         emit("")
         emit("九个预设的提示词：")

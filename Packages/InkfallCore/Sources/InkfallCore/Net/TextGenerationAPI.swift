@@ -23,9 +23,6 @@ public enum TextGenerationAPI {
         }
     }
 
-    /// 文本生成的温度。转写是 0.0，生成是 0.2（spec/05 §6.5）。
-    public static let temperature = 0.2
-
     public static func endpoint(provider: CloudProvider, model: String) -> URL? {
         switch provider {
         case .openai:
@@ -62,21 +59,29 @@ public enum TextGenerationAPI {
                 "instructions": instructions,
                 "input": input,
             ]
-            // Groq 上的 gpt-oss 系列默认会花很多 token 在思考上，而加工是个
-            // 低难度高频的活儿 —— 明确压到 low（spec/05 §4）。
-            if provider == .groq, model.contains("gpt-oss") {
-                request["reasoning"] = ["effort": "low"]
-            }
+            if let effort = reasoningEffort(model: model) { request["reasoning"] = ["effort": effort] }
             payload = request
         case .gemini:
             payload = [
                 "contents": [["parts": [["text": "\(instructions)\n\n\(input)"]]]],
-                "generationConfig": ["temperature": temperature],
+                // helium 默认想到 high。温度不发：3.5 起已弃用，官方说以后可能直接 400。
+                "generationConfig": ["thinkingConfig": ["thinkingLevel": "minimal"]],
             ]
         case .cohere:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    }
+
+    /// 加工是高频小活儿，用户正等着文字落下来，而这些型号默认都会先想一阵
+    /// （gpt-6 系列默认 medium）。能关就关，关不掉的压到 low。
+    static func reasoningEffort(model: String) -> String? {
+        switch model {
+        case "gpt-6-luna", "gpt-6.1-terra": return "none"
+        case "gpt-6.2-sol": return "low"   // 传 none 会被拒
+        case _ where model.contains("gpt-oss"): return "low"   // 只收 low / medium / high
+        default: return nil
+        }
     }
 
     public static func parse(provider: CloudProvider, data: Data) throws -> String {
