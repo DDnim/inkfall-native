@@ -82,7 +82,7 @@ struct TranscriptionPage: View {
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
-        case .openai, .gemini, .deepseek, .anthropic: return nil
+        case .openai, .gemini, .deepseek, .anthropic, .mistral: return nil
         }
     }
 
@@ -232,13 +232,14 @@ struct ProcessingPage: View {
         "deepseek/deepseek-v4.1-flash": L("最便宜"),
         "deepseek-flash": L("快"), "deepseek-v4-pro": L("更强"),
         "claude-haiku-5-5": L("快"), "claude-sonnet-5-6": L("更强，慢一些"),
+        "mistral-small-2603": L("快"), "mistral-large-4-0": L("更强，慢一些"),
     ] }
 
     private static func note(_ p: CloudProvider) -> String? {
         switch p {
         case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
         case .deepseek: return DeepSeekPeak.note()
-        case .openai, .groq, .gemini, .cohere, .xai, .anthropic: return nil
+        case .openai, .groq, .gemini, .cohere, .xai, .anthropic, .mistral: return nil
         }
     }
 

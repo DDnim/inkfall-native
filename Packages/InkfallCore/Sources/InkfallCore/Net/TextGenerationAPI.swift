@@ -24,6 +24,7 @@ public enum TextGenerationAPI {
     static func wire(_ provider: CloudProvider) -> Wire? {
         switch provider {
         case .openai, .groq, .openrouter, .deepseek: return .responses
+        case .mistral: return .chat   // 它的 /responses 还是预览
         case .anthropic: return .messages
         case .gemini: return .gemini
         case .cohere, .xai: return nil
@@ -60,6 +61,8 @@ public enum TextGenerationAPI {
             return URL(string: "https://openrouter.ai/api/v1/responses")
         case .deepseek:
             return URL(string: "https://api.deepseek.com/responses")
+        case .mistral:
+            return URL(string: "https://api.mistral.ai/v1/chat/completions")
         case .anthropic:
             return URL(string: "https://api.anthropic.com/v1/messages")
         case .gemini:
@@ -75,7 +78,7 @@ public enum TextGenerationAPI {
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai:
+        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .mistral:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .anthropic:
             return ["x-api-key": key, "anthropic-version": "2026-10-21", "Content-Type": "application/json"]
@@ -147,7 +150,8 @@ public enum TextGenerationAPI {
         case "gpt-6-luna", "gpt-6.1-terra": return "none"
         case "deepseek-flash", "deepseek-v4-pro": return "none"   // 默认是 high
         case "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
-             "qwen/qwen3.8-flash", "mistralai/mistral-small-2603": return "none"
+             "qwen/qwen3.8-flash", "mistralai/mistral-small-2603", "mistral-small-2603": return "none"
+        case "mistral-large-4-0": return "low"   // 只收 low / medium / high，默认 high
         case "gpt-6.2-sol": return "low"   // 传 none 会被拒
         case _ where model.contains("gpt-oss"): return "low"   // 只收 low / medium / high
         default: return nil
