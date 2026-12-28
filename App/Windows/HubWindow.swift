@@ -231,7 +231,8 @@ private struct SettingsSidebar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(step.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.text)
                     Text(status.text).font(.system(size: 12)).foregroundStyle(status.broken ? Ink.warn : Ink.text2)
-                        .lineLimit(1).truncationMode(.tail)
+                        // 日文的「整え方 · 供应商」刚好放不下，先挤一挤再截断。
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.9)
                 }
                 Spacer(minLength: 0)
             }

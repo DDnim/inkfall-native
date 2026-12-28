@@ -3,18 +3,11 @@ import Foundation
 // MARK: - 转写模式
 
 public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
-    case openai, groq, gemini, cohere, openrouter, local
+    case openai, groq, gemini, cohere, openrouter, xai, local
 
-    /// 自测时对应的云供应商；local 没有客户端 key 可测。
+    /// 对应的云供应商；local 没有。两边的名字是同一个。
     public var cloudProviderForSelfTest: CloudProvider? {
-        switch self {
-        case .openai: return .openai
-        case .groq: return .groq
-        case .gemini: return .gemini
-        case .cohere: return .cohere
-        case .openrouter: return .openrouter
-        case .local: return nil
-        }
+        CloudProvider(rawValue: rawValue)
     }
 }
 
@@ -24,9 +17,15 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
     case cohere
     /// 中转：一把 key 用好几家的型号，型号名带着厂商（`deepseek/…`）。
     case openrouter
+    /// 只做加工，不做转写（见 `transcription`）。
+    case deepseek
+    /// 做 Grok 的那家，只接了转写。
+    case xai
 
+    /// 能做转写的那几家，按设置页上的顺序。
+    public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .openrouter]
     /// 能做加工的那几家。
-    public static let postProcessing: [CloudProvider] = [.openai, .groq, .gemini, .openrouter]
+    public static let postProcessing: [CloudProvider] = [.openai, .groq, .gemini, .deepseek, .openrouter]
 
     public var label: String {
         switch self {
@@ -35,18 +34,14 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
         case .gemini: return "Gemini"
         case .cohere: return "Cohere"
         case .openrouter: return "OpenRouter"
+        case .deepseek: return "DeepSeek"
+        // 光写 xAI 认不出是谁，光写 Grok 又会和 Groq 看混。
+        case .xai: return "xAI (Grok)"
         }
     }
 
-    public var transcriptionMode: TranscriptionMode {
-        switch self {
-        case .openai: return .openai
-        case .groq: return .groq
-        case .gemini: return .gemini
-        case .cohere: return .cohere
-        case .openrouter: return .openrouter
-        }
-    }
+    /// 选它来转写时的模式；不会转写的是 nil。
+    public var transcriptionMode: TranscriptionMode? { TranscriptionMode(rawValue: rawValue) }
 }
 
 // MARK: - 语言
@@ -260,6 +255,8 @@ public enum ProviderModels {
         case .cohere: return ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
         // 词表怎么送每个型号不一样，加新的先看 `TranscriptionAPI.openRouterForm`。
         case .openrouter: return ["x-ai/grok-stt-2.0", "elevenlabs/scribe-v3", "qwen/qwen-audio-3.1-asr-flash"]
+        case .deepseek: return []   // 只接了加工
+        case .xai: return ["grok-voice-transcribe-2.0"]
         }
     }
     public static let geminiDedicatedTranscription = "gemini-transcribe-1"
@@ -270,10 +267,12 @@ public enum ProviderModels {
         case .openai: return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]
         case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
         case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium"]
-        case .cohere: return []   // 只做转写
+        case .cohere, .xai: return []   // 只做转写
         // 只收清单里 `reasoning.mandatory` 不是 true 的，不然思考关不掉。
         case .openrouter: return ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
                                   "qwen/qwen3.8-flash", "mistralai/mistral-small-2603"]
+        // `deepseek-flash` 不带版本号，一直指着最新的那一版。
+        case .deepseek: return ["deepseek-flash", "deepseek-v4-pro"]
         }
     }
 
@@ -284,6 +283,7 @@ public enum ProviderModels {
     /// gpt-6.1-terra 2026-10-26 · gpt-6.2-sol 2026-11-17 · gemini-helium 2026-12-18
     /// OpenRouter 上架日：mistral-small-2603 2026-03-16 · qwen3.8-flash 2026-08-26 ·
     /// deepseek-v4.1-flash 2026-09-10 · claude-haiku-5.5 2026-10-07
+    /// DeepSeek 直连：deepseek-flash（现在是 V4.1-Flash-1214）2026-12-14 · deepseek-v4-pro 2026-08-13
     public static let notRecommended: Set<String> = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
     /// 没选过时用哪个：整理口语用最快的，总结、邮件、纪要用第二档。

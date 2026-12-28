@@ -109,7 +109,6 @@ final class OpenRouterTests: XCTestCase {
     func testOneKeyRunsTheWholeLine() {
         var s = AppSettings()
         s.transcriptionMode = .openrouter
-        s.postProcessingProvider = .groq
         s.sanitize()
         XCTAssertEqual(s.postProcessingProvider, .openrouter)
         XCTAssertEqual(s.activeCloudProviders, [.openrouter])

@@ -5,7 +5,7 @@ import InkfallCore
 
 struct TranscriptionPage: View {
     @Bindable var model: HubModel
-    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .openrouter]
+    private static let providers = CloudProvider.transcription
 
     private var provider: CloudProvider? { model.settings.transcriptionMode.cloudProviderForSelfTest }
 
@@ -16,7 +16,7 @@ struct TranscriptionPage: View {
                     guard local != (provider == nil) else { return }
                     // 已经配了 key 的优先；一个都没配就默认 Groq（又快又便宜）。
                     let preferred = Self.providers.first(where: model.keys.isConfigured) ?? .groq
-                    model.settings.transcriptionMode = local ? .local : preferred.transcriptionMode
+                    model.settings.transcriptionMode = local ? .local : preferred.transcriptionMode ?? .groq
                 }
             }
             if provider == nil { local } else { cloud }
@@ -36,7 +36,7 @@ struct TranscriptionPage: View {
         ChoiceList {
             ForEach(Self.providers, id: \.self) { p in
                 ChoiceRow(title: p.label, isOn: p == provider, first: p == Self.providers.first,
-                          pick: { model.settings.transcriptionMode = p.transcriptionMode }) { keyState(p) }
+                          pick: { model.settings.transcriptionMode = p.transcriptionMode ?? .local }) { keyState(p) }
                 if p == provider { details(p) }
             }
         }
@@ -81,7 +81,8 @@ struct TranscriptionPage: View {
         case .cohere: return L("会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。")
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
-        case .openai, .gemini: return nil
+        case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
+        case .openai, .gemini, .deepseek: return nil
         }
     }
 
@@ -229,28 +230,37 @@ struct ProcessingPage: View {
         "openai/gpt-oss-20b": L("最快"), "openai/gpt-oss-120b": L("更强"),
         "gemini-3.5-flash-lite": L("快"), "gemini-helium": L("更强"),
         "deepseek/deepseek-v4.1-flash": L("最便宜"),
+        "deepseek-flash": L("快"), "deepseek-v4-pro": L("更强"),
     ] }
 
-    /// 整理跟着转写用同一家；只会转写的（本机、Cohere）才要另选。
+    private static func note(_ p: CloudProvider) -> String? {
+        switch p {
+        case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
+        case .deepseek: return DeepSeekPeak.note()
+        case .openai, .groq, .gemini, .cohere, .xai: return nil
+        }
+    }
+
+    /// 默认和转写同一家，也可以单独选。转写那家不会整理（本机、Cohere、xAI）时没有「同一家」这一项。
     private var provider: some View {
         let speech = model.settings.transcriptionMode.cloudProviderForSelfTest
-        let follows = speech.map(CloudProvider.postProcessing.contains) ?? false
+        let same = model.settings.followableProvider
         let current = model.settings.postProcessingProvider
         let preset = model.settings.postProcessingPreset
         let missing = model.keys.isMissing(current)
-        let why = follows ? L("和转写用同一家。")
+        let why = same != nil ? (model.settings.postProcessingChoice == nil ? L("换了转写，这里跟着换。") : L("单独选的，换了转写也不变。"))
             : speech.map { L("\($0.label) 只做转写，所以这里另选一家。") } ?? L("本机只做转写，所以这里另选一家。整理时文字会发给它。")
         return VStack(spacing: 0) {
             SettingRow(title: L("用谁来整理"), note: missing ? L("\(current.label) 还没有 key，先用基础整理。") : why,
                        noteColor: missing ? Ink.warn : Ink.text2) {
-                if !follows {
-                    Picker(L("用谁来整理"), selection: model.binding(\.postProcessingProvider)) {
-                        ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
+                Picker(L("用谁来整理"), selection: model.binding(\.postProcessingChoice)) {
+                    if let same {
+                        Text(L("和转写同一家（\(same.label)）")).tag(CloudProvider?.none)
+                        Divider()
                     }
-                    .labelsHidden().fixedSize()
-                } else {
-                    Text(current.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.text)
+                    ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag(CloudProvider?.some($0)) }
                 }
+                .labelsHidden().fixedSize()
             }
             SettingRow(title: L("模型"), note: L("只用在「\(preset.label)」上，别的整理方式各记各的。"),
                        ruled: false, minHeight: 40) {
@@ -265,8 +275,8 @@ struct ProcessingPage: View {
                 .labelsHidden().fixedSize()
             }
             SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
-            if current == .openrouter {
-                NoteText(L("文字先到 OpenRouter，再转给运行这个型号的公司。"))
+            if let note = Self.note(current) {
+                NoteText(note)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2).padding(.bottom, 12)
             }
         }

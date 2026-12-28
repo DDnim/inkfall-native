@@ -6,7 +6,7 @@ import Foundation
 /// 而「请求体长什么样、响应怎么解」是这一整条链上最容易写错、也最该被
 /// 测住的部分。
 ///
-/// OpenAI / Groq / OpenRouter 走 **Responses API**（`/v1/responses`，`instructions` +
+/// OpenAI / Groq / OpenRouter / DeepSeek 走 **Responses API**（`/v1/responses`，`instructions` +
 /// `input` 两段），与 Tauri 版一致 —— 不是 chat/completions。
 /// Gemini 走 `:generateContent`，instructions 与 input 拼成一段文本。
 public enum TextGenerationAPI {
@@ -34,20 +34,22 @@ public enum TextGenerationAPI {
             return URL(string: "https://api.groq.com/openai/v1/responses")
         case .openrouter:
             return URL(string: "https://openrouter.ai/api/v1/responses")
+        case .deepseek:
+            return URL(string: "https://api.deepseek.com/responses")
         case .gemini:
             // 模型名进路径，必须转义 —— `/` 之类的字符会把路径拆断。
             let escaped = model.addingPercentEncoding(
                 withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? model
             return URL(string:
                 "https://generativelanguage.googleapis.com/v1beta/models/\(escaped):generateContent")
-        case .cohere:
+        case .cohere, .xai:
             return nil   // 只接了转写
         }
     }
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere, .openrouter:
+        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .gemini:
             return ["x-goog-api-key": key, "Content-Type": "application/json"]
@@ -58,7 +60,7 @@ public enum TextGenerationAPI {
                             instructions: String, input: String) -> Data? {
         let payload: [String: Any]
         switch provider {
-        case .openai, .groq, .openrouter:
+        case .openai, .groq, .openrouter, .deepseek:
             var request: [String: Any] = [
                 "model": model,
                 "instructions": instructions,
@@ -72,7 +74,7 @@ public enum TextGenerationAPI {
                 // helium 默认想到 high。温度不发：3.5 起已弃用，官方说以后可能直接 400。
                 "generationConfig": ["thinkingConfig": ["thinkingLevel": "minimal"]],
             ]
-        case .cohere:
+        case .cohere, .xai:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
@@ -83,6 +85,7 @@ public enum TextGenerationAPI {
     static func reasoningEffort(model: String) -> String? {
         switch model {
         case "gpt-6-luna", "gpt-6.1-terra": return "none"
+        case "deepseek-flash", "deepseek-v4-pro": return "none"   // 默认是 high
         case "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
              "qwen/qwen3.8-flash", "mistralai/mistral-small-2603": return "none"
         case "gpt-6.2-sol": return "low"   // 传 none 会被拒
@@ -94,7 +97,7 @@ public enum TextGenerationAPI {
     public static func parse(provider: CloudProvider, data: Data) throws -> String {
         let text: String
         switch provider {
-        case .openai, .groq, .openrouter:
+        case .openai, .groq, .openrouter, .deepseek:
             text = try parseResponsesAPI(data)
             if text.isEmpty {
                 let message = errorMessage(in: data)
@@ -102,7 +105,7 @@ public enum TextGenerationAPI {
             }
         case .gemini:
             text = try parseGemini(data)
-        case .cohere:
+        case .cohere, .xai:
             throw Failure.malformedResponse
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

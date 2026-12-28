@@ -22,6 +22,8 @@ enum KeychainStore {
         case .gemini: return "gemini_api_key"
         case .cohere: return "cohere_api_key"
         case .openrouter: return "openrouter_api_key"
+        case .deepseek: return "deepseek_api_key"
+        case .xai: return "xai_api_key"
         }
     }
 

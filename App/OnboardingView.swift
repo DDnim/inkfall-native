@@ -114,7 +114,7 @@ struct OnboardingView: View {
             heading(L("声音在哪里变成文字"), L("以后在设置里随时能换。"))
             ChoiceList {
                 ChoiceRow(title: L("在这台 Mac 上"), note: localNote, isOn: !cloud, first: true, minHeight: 66) { cloud = false }
-                ChoiceRow(title: L("在云端"), note: L("不用下载，要有 Cohere、Groq、OpenAI、Gemini 或 OpenRouter 的 key。"),
+                ChoiceRow(title: L("在云端"), note: L("不用下载，要有 Groq、OpenAI、Gemini 等其中一家的 key。"),
                           isOn: cloud, minHeight: 66) { cloud = true }
             }
             if cloud {
@@ -127,7 +127,7 @@ struct OnboardingView: View {
                             .inkField(height: 32).onSubmit(next)
                     }
                     Picker(L("哪一家"), selection: $provider) {
-                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .openrouter], id: \.self) { Text($0.label).tag($0) }
+                        ForEach([CloudProvider.groq, .cohere, .openai, .gemini, .xai, .openrouter], id: \.self) { Text($0.label).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }
@@ -252,7 +252,7 @@ struct OnboardingView: View {
                     return
                 }
                 key = ""
-                model.settings.transcriptionMode = provider.transcriptionMode
+                if let mode = provider.transcriptionMode { model.settings.transcriptionMode = mode }
             } else {
                 model.settings.transcriptionMode = .local
                 model.models.setUpLocal()

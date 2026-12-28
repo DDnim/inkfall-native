@@ -2,7 +2,7 @@
 
 落音 Inkfall 的 macOS 客户端 —— **原生 Swift / SwiftUI**。按住一个键说话，
 文字落回你刚才那个窗口。转写可以在本机跑（推理运行时编译进二进制，不需要
-另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter / Cohere（只做转写）。转写完可以再过一遍模型**加工**（云端 API）。
+另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter，或只做转写的 Cohere / xAI。转写完可以再过一遍模型**加工**（云端 API）。
 
 这个仓库是 `inkfall-app`（Tauri 2 / Rust + WebView）的重写，目标是取代它。
 
@@ -31,9 +31,9 @@
 ### 加工：转写完再过一遍模型
 
 九个预设（基础整理 / 轻度整理 / 清理口语 / 润色表达 / 简短总结 / 邮件 /
-笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini / OpenRouter 的 API（key 存钥匙串；
-Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整理」页里选，
-每种预设各记各的；能选的型号都在 `ProviderModels`。
+笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini / DeepSeek / OpenRouter 的 API（key 存钥匙串；
+Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。整理默认和转写用同一家，
+也可以在「整理」页单独选一家（换了转写也不变）。用哪个模型也在那里选，每种预设各记各的；能选的型号都在 `ProviderModels`。
 
 **「基础整理」是纯本地规则**（去口头禅、补标点），不联网也不要 key。
 录音短于 3 秒、不足 10 字、或者根本没配 key 时，都会自动退回
@@ -61,7 +61,7 @@ Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。用哪个模型在「整
 - **转写默认在本机**（WhisperKit + CoreML/ANE），音频不出机器。选了自带 key
   的云端转写时，音频会发给那一家；云端不可达（网络 / 5xx）时降级回本地模型，
   鉴权与配额问题不会被静默重试。
-- **加工会把文字发出去**（如果你开了云端 API）。只想要本地的话，
+- **加工会把文字发出去**（如果你开了云端 API），发给「用谁来整理」选的那一家。只想要本地的话，
   把预设设成「基础整理」——那一档一个字节都不出机器。
 - **选了 OpenRouter 时多经过一家**：音频和文字先到 OpenRouter，再由它转给运行
   那个型号的公司。跑开源型号的往往不是做型号的那家，由 OpenRouter 挑。
@@ -153,7 +153,7 @@ open -n build/DerivedData/Build/Products/Debug/Inkfall.app --args --hotkey-selft
 | `--self-paste-test` | 粘贴目标是**落音自己的窗口**时不崩（2026-08-04 那次崩溃的守卫） |
 | `--model-download-test <id>` | 本地模型下载流程 |
 | `--rebind-test` | 设置里改键：录制 → 停用并恢复全局快捷键 → 换上去（不写盘） |
-| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--language zh/en/ja` `--mode` `--preset` `--facing on/off` `--no-permissions` `--key-field` |
+| `--page-shot <页> <png>` | 设置窗的一页（speak / facing / transcription / processing / landing / permissions）或引导（onboarding1–3）；可加 `--light` `--dark` `--language zh/en/ja` `--mode` `--provider`（整理单独选的那家）`--preset` `--facing on/off` `--no-permissions` `--key-field` |
 | `--notch-shot <目录>` | 刘海的每种状态各画一张（有刘海、没刘海） |
 | `--menu-dump` | 列出菜单栏菜单；可加 `--no-permissions` `--facing on/off` |
 | `--menu-dump` | 托盘菜单的实际结构 |
