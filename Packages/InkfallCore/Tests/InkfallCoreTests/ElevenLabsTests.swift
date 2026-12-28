@@ -27,6 +27,20 @@ final class ElevenLabsTests: XCTestCase {
         XCTAssertEqual(String(decoding: auto.body, as: UTF8.self), field("model_id", "scribe_v3") + options + file)
     }
 
+    /// 带词表要加钱：只有 App 名字的默认词表不送，直连和经 OpenRouter 都一样。grok 不加钱，照送。
+    func testDefaultVocabularyIsNotPaidFor() throws {
+        func body(_ provider: CloudProvider, _ model: String, _ vocabulary: [String]) throws -> String {
+            String(decoding: try TranscriptionAPI.prepare(route: .init(provider: provider, model: model, key: "k"), audio: audio,
+                                                          language: nil, vocabulary: vocabulary, boundary: "B").body, as: UTF8.self)
+        }
+        let standard = AppSettings().transcriptionVocabulary
+        for (provider, model) in [(CloudProvider.elevenlabs, "scribe_v3"), (.openrouter, "elevenlabs/scribe-v3")] {
+            XCTAssertFalse(try body(provider, model, standard).contains("keyterms"))
+            XCTAssertTrue(try body(provider, model, standard + ["WTome"]).contains("WTome"))
+        }
+        XCTAssertTrue(try body(.openrouter, "x-ai/grok-stt-2.0", standard).contains("keyterms"))
+    }
+
     /// 语言写成三个字母的代码，会话锁定也认得。
     func testParse() throws {
         for (code, language) in [("zho", TranscriptionLanguage.zh), ("eng", .en), ("jpn", .ja)] {

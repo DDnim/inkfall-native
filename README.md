@@ -131,7 +131,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**291 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
+**292 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证

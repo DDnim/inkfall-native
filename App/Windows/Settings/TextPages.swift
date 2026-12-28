@@ -82,7 +82,7 @@ struct TranscriptionPage: View {
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
-        case .elevenlabs: return L("会去掉口头禅。每次都带上专有名词表，每小时因此多收 0.05 美元（原价 0.20）。")
+        case .elevenlabs: return L("会去掉口头禅。自己加过专有名词的话，每小时多收 0.05 美元（原价 0.20）。")
         case .openai, .gemini, .deepseek, .anthropic, .mistral, .qwen, .custom: return nil
         }
     }

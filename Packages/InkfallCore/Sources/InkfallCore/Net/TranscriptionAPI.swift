@@ -205,7 +205,8 @@ public enum TranscriptionAPI {
             let prompt = vocabularyPrompt(vocabulary)
             if !prompt.isEmpty { form.addField("prompt", prompt) }
         } else {
-            form.addFields(keyterms(vocabulary).map { ("keyterms[]", $0) })
+            let terms = model.hasPrefix("elevenlabs/") ? paidKeyterms(vocabulary) : keyterms(vocabulary)
+            form.addFields(terms.map { ("keyterms[]", $0) })
         }
         form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
                      mimeType: audio.mimeType, data: audio.data)
@@ -232,19 +233,25 @@ public enum TranscriptionAPI {
     }
 
     /// ElevenLabs：声音标签（「（笑声）」）和时间戳都不要；`no_verbatim` 去掉口头禅、说到一半重来的和杂音。
-    /// 带 `keyterms` 要加钱（设置页写着）。
+    /// 带 `keyterms` 要加钱，见 `paidKeyterms`。
     private static func elevenLabsForm(model: String, key: String, audio: RecordedAudio, language: String?,
                                        vocabulary: [String], boundary: String) -> Prepared {
         var form = MultipartForm(boundary: boundary)
         form.addField("model_id", model)
         if let language { form.addField("language_code", language) }
         form.addFields([("tag_audio_events", "false"), ("timestamps_granularity", "none"), ("no_verbatim", "true")])
-        form.addFields(keyterms(vocabulary).map { ("keyterms", $0) })
+        form.addFields(paidKeyterms(vocabulary).map { ("keyterms", $0) })
         form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
                      mimeType: audio.mimeType, data: audio.data)
         return Prepared(url: elevenLabsEndpoint,
                         headers: ["xi-api-key": key, "Content-Type": form.contentType],
                         body: form.build())
+    }
+
+    /// ElevenLabs 只要带了词表就加收两成多。没改过的默认词表只有本 App 的名字，不值这个钱
+    /// （认错了还有本地的替换表兜着），所以自己加过词才送。
+    static func paidKeyterms(_ vocabulary: [String]) -> [String] {
+        vocabulary == AppSettings.defaultVocabulary ? [] : keyterms(vocabulary)
     }
 
     /// 专有名词表 → `keyterms`。xAI 最多 100 个、每个 50 字；ElevenLabs 另外要求不超过 5 个词、

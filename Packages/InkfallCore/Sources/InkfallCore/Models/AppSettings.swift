@@ -36,7 +36,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var autoLocalFallbackEnabled = true
     /// 专有名词表。作为 prompt 发给**云端**转写（OpenAI / Groq 都支持）。
     /// ⚠️ 本地路径不用它 —— WhisperKit 带 promptTokens 时第二次转写起一律返回空。
-    public var transcriptionVocabulary: [String] = ["落音", "Inkfall"]
+    public var transcriptionVocabulary = defaultVocabulary
+    public static let defaultVocabulary = ["落音", "Inkfall"]
     /// 听错的形态 → 正确写法。本地路径靠它纠专有名词（见 `VocabularyCorrector`）。
     public var transcriptionReplacements: [String: String] = [
         "洛因": "落音", "诺音": "落音", "落因": "落音", "inkfull": "Inkfall",
