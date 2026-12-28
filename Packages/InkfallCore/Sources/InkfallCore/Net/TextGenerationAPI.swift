@@ -42,14 +42,14 @@ public enum TextGenerationAPI {
                 withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? model
             return URL(string:
                 "https://generativelanguage.googleapis.com/v1beta/models/\(escaped):generateContent")
-        case .cohere:
+        case .cohere, .xai:
             return nil   // 只接了转写
         }
     }
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere, .openrouter, .deepseek:
+        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .gemini:
             return ["x-goog-api-key": key, "Content-Type": "application/json"]
@@ -74,7 +74,7 @@ public enum TextGenerationAPI {
                 // helium 默认想到 high。温度不发：3.5 起已弃用，官方说以后可能直接 400。
                 "generationConfig": ["thinkingConfig": ["thinkingLevel": "minimal"]],
             ]
-        case .cohere:
+        case .cohere, .xai:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
@@ -105,7 +105,7 @@ public enum TextGenerationAPI {
             }
         case .gemini:
             text = try parseGemini(data)
-        case .cohere:
+        case .cohere, .xai:
             throw Failure.malformedResponse
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -2,8 +2,8 @@ import Foundation
 
 /// 云端转写请求的**拼装与解析**，不碰网络（spec/05 §1）。
 ///
-/// 五条云端路：OpenAI / Groq / Cohere / OpenRouter / Gemini。前四条是同一个
-/// `audio/transcriptions` 形状的 multipart（字段不同的见 `cohereForm`、`openRouterForm`）；
+/// 六条云端路：OpenAI / Groq / Cohere / OpenRouter / xAI / Gemini。前五条都是
+/// multipart（字段不同的见 `cohereForm`、`openRouterForm`、`xaiForm`）；
 /// Gemini 没有转写端点，走 `generateContent` 把音频以 inline_data 塞进去。
 ///
 /// 真正发请求的那一层（`CloudTranscriber`）在 App 里；这里的每个字节
@@ -22,6 +22,7 @@ public enum TranscriptionAPI {
 
     public static let cohereEndpoint = URL(string: "https://api.cohere.com/v2/audio/transcriptions")!
     public static let openRouterEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/transcriptions")!
+    public static let xaiEndpoint = URL(string: "https://api.grok.com/v1/stt")!
 
     public enum Failure: LocalizedError, Equatable {
         case noAudio
@@ -82,6 +83,8 @@ public enum TranscriptionAPI {
         // 而且 qwen 那个型号收到 verbose_json 会 400。
         case .openrouter: return false
         case .deepseek: return false
+        // 没有这个参数：回来的 JSON 里总带着检测到的语言。
+        case .xai: return false
         }
     }
 
@@ -128,6 +131,9 @@ public enum TranscriptionAPI {
             guard audio.data.count <= decimalMaxAudioBytes else { throw Failure.audioTooLarge }
             return openRouterForm(model: model, key: key, audio: audio, language: language,
                                   vocabulary: vocabulary, boundary: boundary)
+        case .xai:
+            return xaiForm(model: model, key: key, audio: audio, language: language,
+                           vocabulary: vocabulary, boundary: boundary)
         case .deepseek:
             throw Failure.unsupported
         case .gemini:
@@ -199,6 +205,23 @@ public enum TranscriptionAPI {
         form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
                      mimeType: audio.mimeType, data: audio.data)
         return Prepared(url: openRouterEndpoint,
+                        headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType],
+                        body: form.build())
+    }
+
+    /// xAI 自有一套字段：词表是一词一个 `keyterm`；文件必须在最后，排在它后面的字段可能被忽略。
+    ///
+    /// 不开 `format`：它把说出来的数字、金额改写成书面写法（文档的例子：one hundred dollars → $100），
+    /// 那是整理的活儿，转写要照着说的写。口头禅它默认就会去掉。
+    private static func xaiForm(model: String, key: String, audio: RecordedAudio, language: String?,
+                                vocabulary: [String], boundary: String) -> Prepared {
+        var form = MultipartForm(boundary: boundary)
+        form.addField("model", model)
+        if let language { form.addField("language", language) }
+        form.addFields(keyterms(vocabulary).map { ("keyterm", $0) })
+        form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
+                     mimeType: audio.mimeType, data: audio.data)
+        return Prepared(url: xaiEndpoint,
                         headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType],
                         body: form.build())
     }
@@ -295,7 +318,7 @@ public enum TranscriptionAPI {
 
     public static func parse(route: Route, data: Data) throws -> Parsed {
         switch route.provider {
-        case .openai, .groq, .cohere, .openrouter:
+        case .openai, .groq, .cohere, .openrouter, .xai:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = object["text"] as? String else {
                 let message = TextGenerationAPI.errorMessage(in: data)

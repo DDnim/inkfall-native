@@ -68,13 +68,13 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ## 转写（云端与本地）
 
 - 入口只有一个：`Transcriber`（App 侧）。两个手势都从它过，按
-  `transcriptionMode` 走 OpenAI / Groq / Gemini / Cohere / OpenRouter / 本地（Cohere 只做转写，不做加工）。**别在调用方
+  `transcriptionMode` 走 OpenAI / Groq / Gemini / Cohere / OpenRouter / xAI / 本地（Cohere、xAI 只做转写；DeepSeek 只做加工，没有转写模式）。**别在调用方
   自己判模式** —— 降级提示、缺 key 的处理、日志格式又会长成三份。
 - 请求体与解析在 InkfallCore 的 `TranscriptionAPI` + `MultipartForm`（有单测，
   multipart 是**字节级**钉住的）；App 侧 `CloudTranscriber` 只管发出去与分类失败。
-- **加一家供应商**：`TranscriptionMode` / `CloudProvider` 各加一个值，编译器会指出要补的 `switch`；型号写进 `ProviderModels`。
-  设置不用加字段（`transcriptionModels` / `postProcessingModels` 按供应商名存）。`TextPages` 和引导里的供应商列表是手写的，编译器不会提醒。
-- OpenRouter 的词表按上游分：grok、scribe 收 `keyterms[]`，qwen 收 `prompt`，送错了不是被忽略就是 400。
+- **加一家供应商**：`CloudProvider` 加一个值（会转写的在 `TranscriptionMode` 加同名的），编译器会指出要补的 `switch`；型号写进 `ProviderModels`，再列进 `CloudProvider.transcription` / `postProcessing`（漏了有单测拦）。
+  设置不用加字段（`transcriptionModels` / `postProcessingModels` 按供应商名存）。引导里的供应商列表是手写的，编译器不会提醒。
+- OpenRouter 的词表按上游分：grok、scribe 收 `keyterms[]`，qwen 收 `prompt`，送错了不是被忽略就是 400。直连 xAI 是 `keyterm`，没有 s 也没有方括号。
 - 降级：只有网络 / 5xx 才回落本地模型，而且要求选中的本地模型**已下载**；
   鉴权 / 配额 / 没配 key 都要浮出来（本地模型在的话先顶上并提醒）。
 - 验证用 `--cloud-transcribe-test <wav> [--mode …]`，不需要麦克风。

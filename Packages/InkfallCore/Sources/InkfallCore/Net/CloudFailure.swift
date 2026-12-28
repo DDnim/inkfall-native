@@ -40,15 +40,18 @@ public enum CloudFailureKind: Sendable, Equatable {
     /// - Parameter label: 「返回 400」那句里的名字，转写带型号（`Groq whisper-large-v3`）。
     public static func message(status: Int, provider: CloudProvider, label: String, body: Data) -> String {
         let human = TextGenerationAPI.errorMessage(in: body)
+        let code = TextGenerationAPI.errorCode(in: body)
+        let rejected = L("\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
         switch classify(status: status) {
         // OpenRouter 的 403 是地区、内容审查、花费上限这些，换 key 没用，照它的原话说。
         case .auth where provider == .openrouter && status == 403 && !human.isEmpty:
             return L("\(provider.label) 没有放行（403）：\(human)")
-        case .auth: return L("\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
+        case .auth: return rejected
+        // xAI 对写错的 key 回 400，不是 401。
+        case .other where provider == .xai && status == 400 && code.contains("API key"): return rejected
         case .quota: return L("\(provider.label) 的额度用完了（\(status)）")
         case .serverError: return L("\(provider.label) 服务端故障（\(status)）")
         case .network, .other:
-            let code = TextGenerationAPI.errorCode(in: body)
             let detail = !human.isEmpty ? human : (!code.isEmpty ? code : excerpt(body))
             return detail.isEmpty ? L("\(label) 返回 \(status)") : L("\(label) 返回 \(status)：\(detail)")
         }

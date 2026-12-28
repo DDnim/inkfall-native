@@ -3,7 +3,7 @@ import InkfallCore
 
 /// 「这段音频 → 文字」的唯一入口。听写、提问、落笔三条路共用它。
 ///
-/// 按 `settings.transcriptionMode` 走六种模式之一：OpenAI / Groq / Gemini / Cohere / OpenRouter
+/// 按 `settings.transcriptionMode` 走七种模式之一：OpenAI / Groq / Gemini / Cohere / OpenRouter / xAI
 /// 是云端（`CloudTranscriber`），local 是本机 WhisperKit（`LocalTranscriber`）。
 /// 云端**不可达**（网络 / 5xx）时按 A15 降级到本地模型 —— 前提是用户没关掉
 /// 自动降级、且选中的本地模型确实下载了。鉴权 / 配额 / 没配 key 这类问题
