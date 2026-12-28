@@ -5,7 +5,7 @@ import InkfallCore
 
 struct TranscriptionPage: View {
     @Bindable var model: HubModel
-    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini]
+    private static let providers: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .openrouter]
 
     private var provider: CloudProvider? { model.settings.transcriptionMode.cloudProviderForSelfTest }
 
@@ -63,8 +63,10 @@ struct TranscriptionPage: View {
     private func details(_ p: CloudProvider) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(title: L("模型"), ruled: false, minHeight: 38) {
-                Picker(L("模型"), selection: modelBinding(p)) {
-                    ForEach(options(p), id: \.self) { Text($0).tag($0) }
+                Picker(L("模型"), selection: Binding(
+                    get: { model.settings.transcriptionModel(for: p) },
+                    set: { model.settings.setTranscriptionModel($0, for: p) })) {
+                    ForEach(ProviderModels.transcription(p), id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().fixedSize()
             }
@@ -78,25 +80,8 @@ struct TranscriptionPage: View {
         switch p {
         case .cohere: return L("会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。")
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
+        case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .openai, .gemini: return nil
-        }
-    }
-
-    private func options(_ p: CloudProvider) -> [String] {
-        switch p {
-        case .openai: return ProviderModels.openAITranscription
-        case .groq: return ProviderModels.groqTranscription
-        case .gemini: return ProviderModels.geminiTranscription
-        case .cohere: return ProviderModels.cohereTranscription
-        }
-    }
-
-    private func modelBinding(_ p: CloudProvider) -> Binding<String> {
-        switch p {
-        case .openai: return model.binding(\.selectedOpenAiModel)
-        case .groq: return model.binding(\.selectedGroqModel)
-        case .gemini: return model.binding(\.selectedGeminiModel)
-        case .cohere: return model.binding(\.selectedCohereModel)
         }
     }
 
@@ -243,20 +228,22 @@ struct ProcessingPage: View {
         "gpt-6-luna": L("快，最便宜"), "gpt-6.1-terra": L("文笔更自然"), "gpt-6.2-sol": L("最强，慢一些"),
         "openai/gpt-oss-20b": L("最快"), "openai/gpt-oss-120b": L("更强"),
         "gemini-3.5-flash-lite": L("快"), "gemini-helium": L("更强"),
+        "deepseek/deepseek-v4.1-flash": L("最便宜"),
     ] }
 
-    /// 整理跟着转写用同一家；本机和 Cohere 只会转写，才要另选。
+    /// 整理跟着转写用同一家；只会转写的（本机、Cohere）才要另选。
     private var provider: some View {
-        let mode = model.settings.transcriptionMode
+        let speech = model.settings.transcriptionMode.cloudProviderForSelfTest
+        let follows = speech.map(CloudProvider.postProcessing.contains) ?? false
         let current = model.settings.postProcessingProvider
         let preset = model.settings.postProcessingPreset
         let missing = model.keys.isMissing(current)
-        let why = mode == .local ? L("本机只做转写，所以这里另选一家。整理时文字会发给它。")
-            : mode == .cohere ? L("Cohere 只做转写，所以这里另选一家。") : L("和转写用同一家。")
+        let why = follows ? L("和转写用同一家。")
+            : speech.map { L("\($0.label) 只做转写，所以这里另选一家。") } ?? L("本机只做转写，所以这里另选一家。整理时文字会发给它。")
         return VStack(spacing: 0) {
             SettingRow(title: L("用谁来整理"), note: missing ? L("\(current.label) 还没有 key，先用基础整理。") : why,
                        noteColor: missing ? Ink.warn : Ink.text2) {
-                if mode == .local || mode == .cohere {
+                if !follows {
                     Picker(L("用谁来整理"), selection: model.binding(\.postProcessingProvider)) {
                         ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
                     }
@@ -278,6 +265,10 @@ struct ProcessingPage: View {
                 .labelsHidden().fixedSize()
             }
             SettingRow(title: "API key", ruled: false, minHeight: 40) { KeyEntry(provider: current) }
+            if current == .openrouter {
+                NoteText(L("文字先到 OpenRouter，再转给运行这个型号的公司。"))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2).padding(.bottom, 12)
+            }
         }
     }
 }

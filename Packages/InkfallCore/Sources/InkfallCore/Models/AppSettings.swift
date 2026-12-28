@@ -1,30 +1,5 @@
 import Foundation
 
-public struct PostProcessingPresetModelConfig: Codable, Sendable, Equatable {
-    public var provider: CloudProvider
-    public var openaiModel: String
-    public var groqModel: String
-    public var geminiModel: String
-
-    public init(provider: CloudProvider, openaiModel: String,
-                groqModel: String, geminiModel: String) {
-        self.provider = provider
-        self.openaiModel = openaiModel
-        self.groqModel = groqModel
-        self.geminiModel = geminiModel
-    }
-
-    public static func `default`(for preset: PostProcessingPreset) -> Self {
-        let fast = preset.prefersFastModel
-        return .init(
-            provider: .openai,
-            openaiModel: ProviderModels.postProcessingDefault(.openai, fast: fast),
-            groqModel: ProviderModels.postProcessingDefault(.groq, fast: fast),
-            geminiModel: ProviderModels.postProcessingDefault(.gemini, fast: fast)
-        )
-    }
-}
-
 /// 全部设置。磁盘格式是 `settings.json`（camelCase key），**必须与现有数据兼容**。
 ///
 /// ⚠️ 刻意不用合成的 `Codable`：Swift 默认的解码语义是「任一字段坏掉 → 整体失败」，
@@ -48,10 +23,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var openAiProviderEnabled = false
     public var groqProviderEnabled = false
     public var geminiProviderEnabled = false
-    public var selectedOpenAiModel = ProviderModels.openAITranscription[0]
-    public var selectedGroqModel = ProviderModels.groqTranscription[0]
-    public var selectedGeminiModel = ProviderModels.geminiTranscription[0]
-    public var selectedCohereModel = ProviderModels.cohereTranscription[0]
+    /// 每家选了哪个转写型号：供应商 → 型号。**只记选过的**，没选过的用默认。
+    /// 读写走 `transcriptionModel(for:)` / `setTranscriptionModel`；加一家供应商不用加字段。
+    public var transcriptionModels: [String: String] = [:]
     public var selectedLocalModelId = "whisper-tiny"
     /// 引导里先用小模型，这一个在后台下，下好就换上；空串 = 没有在等的。
     /// 存盘是因为 1.5 GB 很可能要跨过一次退出才下得完。
@@ -78,10 +52,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// 本地转写时保留独立选择（这也是目前唯一跑得通的组合）。
     public var postProcessingProvider: CloudProvider = .groq
     public var postProcessingPreset: PostProcessingPreset = .light
-    public var postProcessingPresetModels: [String: PostProcessingPresetModelConfig] = [:]
-    public var selectedOpenAiPostProcessModel = ProviderModels.postProcessing(.openai)[0]
-    public var selectedGroqPostProcessModel = ProviderModels.postProcessing(.groq)[0]
-    public var selectedGeminiPostProcessModel = ProviderModels.postProcessing(.gemini)[0]
+    /// 每种整理方式、每家供应商选了哪个型号：预设 → 供应商 → 型号。同样只记选过的。
+    public var postProcessingModels: [String: [String: String]] = [:]
     public var customPostProcessingPrompt = ""
     public var processingMemoryContext = ""
 
@@ -109,12 +81,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var micGainBoostTargetPercent: UInt8 = 80
     public var hasCompletedOnboarding = false
 
-    public init() {
-        postProcessingPresetModels = Dictionary(
-            uniqueKeysWithValues: PostProcessingPreset.allCases.map {
-                ($0.rawValue, PostProcessingPresetModelConfig.default(for: $0))
-            })
-    }
+    public init() {}
 
     /// 还没有 settings.json 时的设置：说的语言跟着系统，系统语言不在三种里就自动检测。
     public static func firstRun(preferredLanguages: [String]) -> AppSettings {
@@ -134,20 +101,46 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case insertNewlineBetweenSegments, focusEditorAfterInsert, pasteAppendNewline
         case autoPasteEnabled
         case transcriptionMode, openAiProviderEnabled, groqProviderEnabled, geminiProviderEnabled
-        case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedCohereModel, selectedLocalModelId
+        case transcriptionModels, selectedLocalModelId
         case pendingLocalModelId
         case transcriptionLanguageMode, fixedTranscriptionLanguage, preferredTranscriptionLanguages
         case autoLocalFallbackEnabled, transcriptionVocabulary
         case transcriptionReplacements
         case postProcessingEnabled, postProcessingProvider, postProcessingPreset
-        case postProcessingPresetModels, selectedOpenAiPostProcessModel
-        case selectedGroqPostProcessModel, selectedGeminiPostProcessModel
+        case postProcessingModels
         case customPostProcessingPrompt, processingMemoryContext
         case faceToTalkEnabled, faceLeaveSeconds, facePauseSeconds, faceAngleDegrees
         case faceAutoSend, faceSendsUnreadable, faceOnlyApp
         case appLanguage
         case micGainBoostEnabled, micGainBoostTargetPercent
         case hasCompletedOnboarding
+    }
+
+    /// 0.3.0 及以前：一家一个字段。只读不写。
+    /// 那时还有 `selected…PostProcessModel` 三个，存了但从来没有生效过，不搬。
+    private enum OldKey: String, CodingKey {
+        case selectedOpenAiModel, selectedGroqModel, selectedGeminiModel, selectedCohereModel
+        case postProcessingPresetModels
+    }
+
+    private mutating func adoptOldModelChoices(from decoder: Decoder) {
+        guard let c = try? decoder.container(keyedBy: OldKey.self) else { return }
+        if transcriptionModels.isEmpty {
+            let fields: [(CloudProvider, OldKey)] = [(.openai, .selectedOpenAiModel), (.groq, .selectedGroqModel),
+                                                     (.gemini, .selectedGeminiModel), (.cohere, .selectedCohereModel)]
+            for (provider, key) in fields {
+                transcriptionModels[provider.rawValue] = try? c.decode(String.self, forKey: key)
+            }
+        }
+        if postProcessingModels.isEmpty,
+           let presets = try? c.decode([String: [String: String]].self, forKey: .postProcessingPresetModels) {
+            let fields: [(CloudProvider, String)] = [(.openai, "openaiModel"), (.groq, "groqModel"), (.gemini, "geminiModel")]
+            for (preset, old) in presets {
+                for (provider, key) in fields {
+                    if let model = old[key] { postProcessingModels[preset, default: [:]][provider.rawValue] = model }
+                }
+            }
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -166,10 +159,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         openAiProviderEnabled = f(.openAiProviderEnabled, openAiProviderEnabled)
         groqProviderEnabled = f(.groqProviderEnabled, groqProviderEnabled)
         geminiProviderEnabled = f(.geminiProviderEnabled, geminiProviderEnabled)
-        selectedOpenAiModel = f(.selectedOpenAiModel, selectedOpenAiModel)
-        selectedGroqModel = f(.selectedGroqModel, selectedGroqModel)
-        selectedGeminiModel = f(.selectedGeminiModel, selectedGeminiModel)
-        selectedCohereModel = f(.selectedCohereModel, selectedCohereModel)
+        transcriptionModels = f(.transcriptionModels, transcriptionModels)
         selectedLocalModelId = f(.selectedLocalModelId, selectedLocalModelId)
         pendingLocalModelId = f(.pendingLocalModelId, pendingLocalModelId)
         transcriptionLanguageMode = f(.transcriptionLanguageMode, transcriptionLanguageMode)
@@ -183,12 +173,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         postProcessingEnabled = f(.postProcessingEnabled, postProcessingEnabled)
         postProcessingProvider = f(.postProcessingProvider, postProcessingProvider)
         postProcessingPreset = f(.postProcessingPreset, postProcessingPreset)
-        postProcessingPresetModels = f(.postProcessingPresetModels, postProcessingPresetModels)
-        selectedOpenAiPostProcessModel = f(.selectedOpenAiPostProcessModel,
-                                           selectedOpenAiPostProcessModel)
-        selectedGroqPostProcessModel = f(.selectedGroqPostProcessModel, selectedGroqPostProcessModel)
-        selectedGeminiPostProcessModel = f(.selectedGeminiPostProcessModel,
-                                           selectedGeminiPostProcessModel)
+        postProcessingModels = f(.postProcessingModels, postProcessingModels)
+        adoptOldModelChoices(from: decoder)
         customPostProcessingPrompt = f(.customPostProcessingPrompt, customPostProcessingPrompt)
         processingMemoryContext = f(.processingMemoryContext, processingMemoryContext)
 
@@ -213,13 +199,14 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     /// 把非法/过期的值收拾回合法状态。load 与 save 两侧都要跑。
     public mutating func sanitize() {
-        selectedOpenAiModel = ProviderModels.openAITranscription.orDefault(selectedOpenAiModel)
-        selectedGroqModel = ProviderModels.groqTranscription.orDefault(selectedGroqModel)
-        selectedGeminiModel = ProviderModels.geminiTranscription.orDefault(selectedGeminiModel)
-        selectedCohereModel = ProviderModels.cohereTranscription.orDefault(selectedCohereModel)
-        selectedOpenAiPostProcessModel = ProviderModels.postProcessing(.openai).orDefault(selectedOpenAiPostProcessModel)
-        selectedGroqPostProcessModel = ProviderModels.postProcessing(.groq).orDefault(selectedGroqPostProcessModel)
-        selectedGeminiPostProcessModel = ProviderModels.postProcessing(.gemini).orDefault(selectedGeminiPostProcessModel)
+        // 下架的型号丢掉，就回到默认了。不认识的供应商是更新的版本写的，留着不动。
+        func offered(_ provider: String, _ model: String, _ table: (CloudProvider) -> [String]) -> Bool {
+            CloudProvider(rawValue: provider).map { table($0).contains(model) } ?? true
+        }
+        transcriptionModels = transcriptionModels.filter { offered($0.key, $0.value, ProviderModels.transcription) }
+        postProcessingModels = postProcessingModels
+            .mapValues { $0.filter { offered($0.key, $0.value, ProviderModels.postProcessing) } }
+            .filter { !$0.value.isEmpty }
         if preferredTranscriptionLanguages.isEmpty {
             preferredTranscriptionLanguages = [.zh, .en, .ja]
         }
@@ -245,24 +232,21 @@ public struct AppSettings: Codable, Sendable, Equatable {
             !$0.key.trimmingCharacters(in: .whitespaces).isEmpty && $0.key != $0.value
         }
 
-        for preset in PostProcessingPreset.allCases {
-            let d = PostProcessingPresetModelConfig.default(for: preset)
-            var cfg = postProcessingPresetModels[preset.rawValue] ?? d
-            if !ProviderModels.postProcessing(.openai).contains(cfg.openaiModel) { cfg.openaiModel = d.openaiModel }
-            if !ProviderModels.postProcessing(.groq).contains(cfg.groqModel) { cfg.groqModel = d.groqModel }
-            if !ProviderModels.postProcessing(.gemini).contains(cfg.geminiModel) { cfg.geminiModel = d.geminiModel }
-            postProcessingPresetModels[preset.rawValue] = cfg
-        }
-
         // 一个操作者驱动整条流水线：加工供应商跟随转写供应商。
-        // local 和 cohere 是例外 —— 它们没法加工，所以保留独立选择。
-        switch transcriptionMode {
-        case .openai: postProcessingProvider = .openai
-        case .groq: postProcessingProvider = .groq
-        case .gemini: postProcessingProvider = .gemini
-        case .cohere, .local: break
-        }
+        // 只会转写的（本机、Cohere）是例外 —— 它们没法加工，所以保留独立选择。
+        if let provider = transcriptionMode.cloudProviderForSelfTest,
+           CloudProvider.postProcessing.contains(provider) { postProcessingProvider = provider }
         if !CloudProvider.postProcessing.contains(postProcessingProvider) { postProcessingProvider = .groq }
+    }
+
+    /// 某家转写用哪个型号。存着的不在表里就用默认。
+    public func transcriptionModel(for provider: CloudProvider) -> String {
+        let offered = ProviderModels.transcription(provider)
+        return transcriptionModels[provider.rawValue].flatMap { offered.contains($0) ? $0 : nil } ?? offered.first ?? ""
+    }
+
+    public mutating func setTranscriptionModel(_ model: String, for provider: CloudProvider) {
+        transcriptionModels[provider.rawValue] = model
     }
 
     /// 这份配置真正会调用的云供应商 —— 只碰（也只向 Keychain 索要）在用的

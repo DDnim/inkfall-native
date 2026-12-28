@@ -33,6 +33,34 @@ public enum CloudFailureKind: Sendable, Equatable {
     /// 任何传输层的发送/读取错误都意味着云端不可达，具体原因（超时、连接、
     /// DNS…）不影响降级决策。
     public static let sendError: CloudFailureKind = .network
+
+    /// 非 2xx 时对用户说的话。鉴权、额度要说成人话；别的先要服务端那句给人看的，
+    /// 再退到错误码，最后才截一段响应体 —— 一坨多行 JSON 弹出来等于没说。
+    ///
+    /// - Parameter label: 「返回 400」那句里的名字，转写带型号（`Groq whisper-large-v3`）。
+    public static func message(status: Int, provider: CloudProvider, label: String, body: Data) -> String {
+        let human = TextGenerationAPI.errorMessage(in: body)
+        switch classify(status: status) {
+        // OpenRouter 的 403 是地区、内容审查、花费上限这些，换 key 没用，照它的原话说。
+        case .auth where provider == .openrouter && status == 403 && !human.isEmpty:
+            return L("\(provider.label) 没有放行（403）：\(human)")
+        case .auth: return L("\(provider.label) 拒绝了这把 key（\(status)）—— 检查一下是不是过期或写错了")
+        case .quota: return L("\(provider.label) 的额度用完了（\(status)）")
+        case .serverError: return L("\(provider.label) 服务端故障（\(status)）")
+        case .network, .other:
+            let code = TextGenerationAPI.errorCode(in: body)
+            let detail = !human.isEmpty ? human : (!code.isEmpty ? code : excerpt(body))
+            return detail.isEmpty ? L("\(label) 返回 \(status)") : L("\(label) 返回 \(status)：\(detail)")
+        }
+    }
+
+    private static func excerpt(_ body: Data) -> String {
+        let text = String(decoding: body, as: UTF8.self)
+            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.count <= 120 ? text : String(text.prefix(120)) + "…"
+    }
 }
 
 public enum FallbackPolicy {

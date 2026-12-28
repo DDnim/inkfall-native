@@ -269,12 +269,12 @@ final class SettingsDecodingTests: XCTestCase {
 
     func testSanitizeResetsUnknownModelIDs() {
         var s = AppSettings()
-        s.selectedGroqModel = "whisper-from-the-future"
+        s.setTranscriptionModel("whisper-from-the-future", for: .groq)
         s.selectedLocalModelId = "nope"
         s.preferredTranscriptionLanguages = []
         s.processingMemoryContext = String(repeating: "字", count: 9000)
         s.sanitize()
-        XCTAssertEqual(s.selectedGroqModel, "whisper-large-v3-turbo")
+        XCTAssertEqual(s.transcriptionModel(for: .groq), "whisper-large-v3-turbo")
         XCTAssertEqual(s.selectedLocalModelId, "whisper-base")
         XCTAssertEqual(s.preferredTranscriptionLanguages, [.zh, .en, .ja])
         XCTAssertEqual(s.processingMemoryContext.count, 8000)

@@ -2,8 +2,8 @@ import Foundation
 
 /// 云端转写请求的**拼装与解析**，不碰网络（spec/05 §1）。
 ///
-/// 四条云端路：OpenAI / Groq / Cohere / Gemini。前三条是同一个
-/// `audio/transcriptions` 形状的 multipart（Cohere 的字段不同，见 `cohereForm`）；
+/// 五条云端路：OpenAI / Groq / Cohere / OpenRouter / Gemini。前四条是同一个
+/// `audio/transcriptions` 形状的 multipart（字段不同的见 `cohereForm`、`openRouterForm`）；
 /// Gemini 没有转写端点，走 `generateContent` 把音频以 inline_data 塞进去。
 ///
 /// 真正发请求的那一层（`CloudTranscriber`）在 App 里；这里的每个字节
@@ -12,8 +12,8 @@ public enum TranscriptionAPI {
 
     /// 音频上限 25 MiB（OpenAI / Groq 的硬限制；spec/01 常数表）。
     public static let maxAudioBytes = 25 * 1024 * 1024
-    /// Cohere 写的是 25MB，按十进制算才不会踩线。
-    public static let cohereMaxAudioBytes = 25_000_000
+    /// Cohere 和 OpenRouter 写的是 25MB，按十进制算才不会踩线。
+    public static let decimalMaxAudioBytes = 25_000_000
     /// 单请求超时 45 s（spec/01 常数表）。
     public static let requestTimeout: TimeInterval = 45
 
@@ -21,12 +21,15 @@ public enum TranscriptionAPI {
     public static let groqEndpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
 
     public static let cohereEndpoint = URL(string: "https://api.cohere.com/v2/audio/transcriptions")!
+    public static let openRouterEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/transcriptions")!
 
     public enum Failure: LocalizedError, Equatable {
         case noAudio
         case audioTooLarge
         case malformedResponse
         case emptyTranscript(String)
+        /// 状态码是 200，错误写在响应体里。
+        case service(String, String)
 
         public var errorDescription: String? {
             switch self {
@@ -34,62 +37,33 @@ public enum TranscriptionAPI {
             case .audioTooLarge: return L("音频超过 25 MB")
             case .malformedResponse: return L("响应解析失败")
             case .emptyTranscript(let label): return L("\(label) 返回了空转写")
+            case .service(let label, let message): return L("\(label) 没有转写成：\(message)")
             }
         }
     }
 
     // MARK: - 路线
 
-    public enum Route: Sendable, Equatable {
-        case openai(model: String, key: String)
-        case groq(model: String, key: String)
-        case gemini(model: String, key: String)
-        case cohere(model: String, key: String)
+    public struct Route: Sendable, Equatable {
+        public var provider: CloudProvider
+        public var model: String
+        public var key: String
+
+        public init(provider: CloudProvider, model: String, key: String) {
+            self.provider = provider
+            self.model = model
+            self.key = key
+        }
 
         /// 界面与日志里的名字。
-        public var label: String {
-            switch self {
-            case .openai: return "OpenAI"
-            case .groq: return "Groq"
-            case .gemini: return "Gemini"
-            case .cohere: return "Cohere"
-            }
-        }
-
-        public var model: String {
-            switch self {
-            case .openai(let model, _), .groq(let model, _), .gemini(let model, _), .cohere(let model, _): return model
-            }
-        }
-
+        public var label: String { provider.label }
         /// 错误提示里用的名字：`Groq whisper-large-v3-turbo`。
         public var errorLabel: String { "\(label) \(model)" }
-
-        /// 这条路对应的客户端供应商（错误分类与提示用）。
-        public var provider: CloudProvider {
-            switch self {
-            case .openai: return .openai
-            case .groq: return .groq
-            case .gemini: return .gemini
-            case .cohere: return .cohere
-            }
-        }
     }
 
-    /// 模型白名单：设置里的值不在表里就回默认（与 Tauri 版一致）。
+    /// 这个模式会用哪个型号；存着的不在表里就用默认。
     public static func model(for mode: TranscriptionMode, settings: AppSettings) -> String {
-        switch mode {
-        case .openai:
-            return ProviderModels.openAITranscription.orDefault(settings.selectedOpenAiModel)
-        case .groq:
-            return ProviderModels.groqTranscription.orDefault(settings.selectedGroqModel)
-        case .gemini:
-            return ProviderModels.geminiTranscription.orDefault(settings.selectedGeminiModel)
-        case .cohere:
-            return ProviderModels.cohereTranscription.orDefault(settings.selectedCohereModel)
-        case .local:
-            return settings.selectedLocalModelId
-        }
+        mode.cloudProviderForSelfTest.map(settings.transcriptionModel) ?? settings.selectedLocalModelId
     }
 
     /// `verbose_json` 才带 `language` 字段回来（会话语言锁定靠它）。
@@ -102,6 +76,9 @@ public enum TranscriptionAPI {
         // Cohere 也收 verbose_json，但 `language` 只是把请求里的值原样还回来
         // （要了 auto 就还 auto），对语言锁定没用。
         case .cohere: return false
+        // 文档写的是「检测到的**或请求的**语言」，没请求时各家还回什么没写，拿不准就不要。
+        // 而且 qwen 那个型号收到 verbose_json 会 400。
+        case .openrouter: return false
         }
     }
 
@@ -118,7 +95,7 @@ public enum TranscriptionAPI {
     /// - Parameters:
     ///   - language: 这一段要请求的 ISO 639-1 码；`nil` = 交给模型检测
     ///     （由 `TranscriptionLanguagePolicy.requested` 决定，这里不重算）。
-    ///   - vocabulary: 专有名词表，作为 `prompt` 发给 OpenAI / Groq。
+    ///   - vocabulary: 专有名词表，作为 `prompt`（OpenRouter 是 `keyterms[]`）发出去。
     ///   - languageInstruction: Gemini 用的语言指令（`geminiLanguageInstruction`）。
     ///   - boundary: multipart 边界；测试时传固定值。
     public static func prepare(route: Route,
@@ -131,19 +108,24 @@ public enum TranscriptionAPI {
         guard !audio.data.isEmpty else { throw Failure.noAudio }
         guard audio.data.count <= maxAudioBytes else { throw Failure.audioTooLarge }
 
-        switch route {
-        case .openai(let model, let key):
+        let (model, key) = (route.model, route.key)
+        switch route.provider {
+        case .openai:
             return multipart(url: openAIEndpoint, auth: ["Authorization": "Bearer \(key)"],
                              model: model, provider: .openai, audio: audio, language: language,
                              vocabulary: vocabulary, boundary: boundary)
-        case .groq(let model, let key):
+        case .groq:
             return multipart(url: groqEndpoint, auth: ["Authorization": "Bearer \(key)"],
                              model: model, provider: .groq, audio: audio, language: language,
                              vocabulary: vocabulary, boundary: boundary)
-        case .cohere(let model, let key):
-            guard audio.data.count <= cohereMaxAudioBytes else { throw Failure.audioTooLarge }
+        case .cohere:
+            guard audio.data.count <= decimalMaxAudioBytes else { throw Failure.audioTooLarge }
             return cohereForm(model: model, key: key, audio: audio, language: language, boundary: boundary)
-        case .gemini(let model, let key):
+        case .openrouter:
+            guard audio.data.count <= decimalMaxAudioBytes else { throw Failure.audioTooLarge }
+            return openRouterForm(model: model, key: key, audio: audio, language: language,
+                                  vocabulary: vocabulary, boundary: boundary)
+        case .gemini:
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
                   let body = model == ProviderModels.geminiDedicatedTranscription
                       ? geminiDedicatedBody(audio: audio, language: language)
@@ -195,13 +177,47 @@ public enum TranscriptionAPI {
                         body: form.build())
     }
 
+    /// OpenRouter：字段是 OpenAI 的写法，专有名词表按上游分两种。
+    /// - grok、scribe 收 `keyterms[]`，一词一个；`prompt` 会被悄悄忽略。
+    /// - qwen 反过来：`keyterms` 会 400，`prompt` 会变成它的 system message。
+    private static func openRouterForm(model: String, key: String, audio: RecordedAudio, language: String?,
+                                       vocabulary: [String], boundary: String) -> Prepared {
+        var form = MultipartForm(boundary: boundary)
+        form.addField("model", model)
+        if let language { form.addField("language", language) }
+        if model.hasPrefix("qwen/") {
+            let prompt = vocabularyPrompt(vocabulary)
+            if !prompt.isEmpty { form.addField("prompt", prompt) }
+        } else {
+            form.addFields(keyterms(vocabulary).map { ("keyterms[]", $0) })
+        }
+        form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
+                     mimeType: audio.mimeType, data: audio.data)
+        return Prepared(url: openRouterEndpoint,
+                        headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType],
+                        body: form.build())
+    }
+
+    /// 专有名词表 → `keyterms`。xAI 最多 100 个、每个 50 字；ElevenLabs 另外要求不超过 5 个词、
+    /// 不带 `<>{}[]\`。取两家都收的：多一个不合规的词，整段转写就是 400。
+    static func keyterms(_ vocabulary: [String]) -> [String] {
+        Array(unique(vocabulary).filter { term in
+            term.unicodeScalars.count <= 50
+                && term.split(whereSeparator: \.isWhitespace).count <= 5
+                && !term.contains(where: "<>{}[]\\".contains)
+        }.prefix(100))
+    }
+
     /// 专有名词表 → Whisper 的 `prompt`。逗号分隔、去空白、去重。
     public static func vocabularyPrompt(_ vocabulary: [String]) -> String {
+        unique(vocabulary).joined(separator: ", ")
+    }
+
+    private static func unique(_ vocabulary: [String]) -> [String] {
         var seen = Set<String>()
         return vocabulary
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
-            .joined(separator: ", ")
     }
 
     // MARK: - Gemini
@@ -273,11 +289,12 @@ public enum TranscriptionAPI {
     }
 
     public static func parse(route: Route, data: Data) throws -> Parsed {
-        switch route {
-        case .openai, .groq, .cohere:
+        switch route.provider {
+        case .openai, .groq, .cohere, .openrouter:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = object["text"] as? String else {
-                throw Failure.malformedResponse
+                let message = TextGenerationAPI.errorMessage(in: data)
+                throw message.isEmpty ? Failure.malformedResponse : .service(route.errorLabel, message)
             }
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw Failure.emptyTranscript(route.errorLabel) }
