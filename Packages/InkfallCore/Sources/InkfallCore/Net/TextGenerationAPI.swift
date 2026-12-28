@@ -6,13 +6,32 @@ import Foundation
 /// 而「请求体长什么样、响应怎么解」是这一整条链上最容易写错、也最该被
 /// 测住的部分。
 ///
-/// OpenAI / Groq / OpenRouter / DeepSeek 走 **Responses API**（`/v1/responses`，`instructions` +
-/// `input` 两段），与 Tauri 版一致 —— 不是 chat/completions。
-/// Gemini 走 `:generateContent`，instructions 与 input 拼成一段文本。
+/// 哪家说哪种话见 `Wire`。
 public enum TextGenerationAPI {
+
+    enum Wire {
+        /// `/responses`，`instructions` + `input` 两段。
+        case responses
+        /// `/chat/completions`，system + user 两条消息。
+        case chat
+        /// Gemini 的 `:generateContent`，两段拼成一段文本。
+        case gemini
+    }
+
+    /// 只会转写的没有。
+    static func wire(_ provider: CloudProvider) -> Wire? {
+        switch provider {
+        case .openai, .groq, .openrouter, .deepseek: return .responses
+        case .gemini: return .gemini
+        case .cohere, .xai: return nil
+        }
+    }
 
     public enum Failure: LocalizedError, Equatable {
         case malformedResponse
+        /// 到了长度上限，没写完。半截的文字比原话还糟，不能落下去。
+        case truncated(CloudProvider)
+        case refused(CloudProvider)
         case emptyResult(CloudProvider)
         /// 状态码是 200，错误写在响应体里（OpenRouter 的上游中途出错时）。
         case service(CloudProvider, String)
@@ -20,6 +39,8 @@ public enum TextGenerationAPI {
         public var errorDescription: String? {
             switch self {
             case .malformedResponse: return L("响应解析失败")
+            case .truncated(let provider): return L("\(provider.label) 没写完就断了，用基础整理的")
+            case .refused(let provider): return L("\(provider.label) 不肯整理这段话，用基础整理的")
             case .emptyResult(let provider): return L("\(provider.label) 返回了空结果")
             case .service(let provider, let message): return L("\(provider.label) 没有整理成：\(message)")
             }
@@ -59,8 +80,8 @@ public enum TextGenerationAPI {
     public static func body(provider: CloudProvider, model: String,
                             instructions: String, input: String) -> Data? {
         let payload: [String: Any]
-        switch provider {
-        case .openai, .groq, .openrouter, .deepseek:
+        switch wire(provider) {
+        case .responses:
             var request: [String: Any] = [
                 "model": model,
                 "instructions": instructions,
@@ -68,16 +89,28 @@ public enum TextGenerationAPI {
             ]
             if let effort = reasoningEffort(model: model) { request["reasoning"] = ["effort": effort] }
             payload = request
+        case .chat:
+            payload = chatBody(model: model, instructions: instructions, input: input,
+                               effort: reasoningEffort(model: model))
         case .gemini:
             payload = [
                 "contents": [["parts": [["text": "\(instructions)\n\n\(input)"]]]],
                 // helium 默认想到 high。温度不发：3.5 起已弃用，官方说以后可能直接 400。
                 "generationConfig": ["thinkingConfig": ["thinkingLevel": "minimal"]],
             ]
-        case .cohere, .xai:
+        case nil:
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    }
+
+    static func chatBody(model: String, instructions: String, input: String, effort: String?) -> [String: Any] {
+        var request: [String: Any] = [
+            "model": model,
+            "messages": [["role": "system", "content": instructions], ["role": "user", "content": input]],
+        ]
+        if let effort { request["reasoning_effort"] = effort }
+        return request
     }
 
     /// 加工是高频小活儿，用户正等着文字落下来，而这些型号默认都会先想一阵
@@ -96,16 +129,18 @@ public enum TextGenerationAPI {
 
     public static func parse(provider: CloudProvider, data: Data) throws -> String {
         let text: String
-        switch provider {
-        case .openai, .groq, .openrouter, .deepseek:
-            text = try parseResponsesAPI(data)
+        switch wire(provider) {
+        case .responses:
+            text = try parseResponsesAPI(data, provider: provider)
             if text.isEmpty {
                 let message = errorMessage(in: data)
                 if !message.isEmpty { throw Failure.service(provider, message) }
             }
+        case .chat:
+            text = try parseChatCompletions(data, provider: provider)
         case .gemini:
             text = try parseGemini(data)
-        case .cohere, .xai:
+        case nil:
             throw Failure.malformedResponse
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -126,14 +161,16 @@ public enum TextGenerationAPI {
     }
 
     /// 服务端错误里给人看的那句话（`{"error":{"message":"API key not valid…"}}`，
-    /// Cohere 是顶层的 `{"message":"…"}`）。
+    /// Cohere、阿里云是顶层的 `{"message":"…"}`，Mistral、ElevenLabs 装在 `detail` 里）。
     /// 取不到就是空串 —— 调用方再决定要不要把整个响应体截一段出来。
     public static func errorMessage(in data: Data) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let message = (object["error"] as? [String: Any] ?? object)["message"] as? String else {
-            return ""
-        }
-        return message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+        let detail = object["detail"]
+        let message = (object["error"] as? [String: Any] ?? object)["message"] as? String
+            ?? detail as? String
+            ?? (detail as? [String: Any])?["message"] as? String
+            ?? (detail as? [[String: Any]])?.first?["msg"] as? String
+        return message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     // MARK: - 解析
@@ -141,11 +178,12 @@ public enum TextGenerationAPI {
     /// Responses API：`output[]` 里挑出 message 项，再挑出 output_text 段拼起来。
     /// ⚠️ `type` 缺失时**当作** message / output_text —— 老响应体不带这个字段，
     /// 严格判等会把正常结果整个丢掉。
-    private static func parseResponsesAPI(_ data: Data) throws -> String {
+    private static func parseResponsesAPI(_ data: Data, provider: CloudProvider) throws -> String {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["output"] != nil || object["error"] is [String: Any] else {
             throw Failure.malformedResponse
         }
+        if object["status"] as? String == "incomplete" { throw Failure.truncated(provider) }
         let output = object["output"] as? [[String: Any]] ?? []
         var parts: [String] = []
         for item in output {
@@ -158,6 +196,28 @@ public enum TextGenerationAPI {
             }
         }
         return parts.joined()
+    }
+
+    /// `choices[0].message.content` 是一整段字，或者几块（思考的那块不要）。
+    static func parseChatCompletions(_ data: Data, provider: CloudProvider) throws -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choice = (object["choices"] as? [[String: Any]])?.first else {
+            let message = errorMessage(in: data)
+            throw message.isEmpty ? Failure.malformedResponse : .service(provider, message)
+        }
+        switch choice["finish_reason"] as? String {
+        case "length", "model_length": throw Failure.truncated(provider)
+        case "content_filter": throw Failure.refused(provider)
+        default: break
+        }
+        let content = (choice["message"] as? [String: Any])?["content"]
+        return content as? String ?? textBlocks(content)
+    }
+
+    /// `[{"type":"text","text":"…"}]` 里写给人看的那几块。
+    private static func textBlocks(_ raw: Any?) -> String {
+        (raw as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
+            .compactMap { $0["text"] as? String }.joined()
     }
 
     private static func parseGemini(_ data: Data) throws -> String {

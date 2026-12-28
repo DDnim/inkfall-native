@@ -331,6 +331,8 @@ enum UIStrings {
         "无法启动音频输入（{}）": ("Couldn’t start audio input ({})", "音声入力を開始できませんでした（{}）"),
         "当前没有正在进行的录音": ("Nothing is being recorded", "録音中ではありません"),
         "写入钥匙串失败": ("Couldn’t save to the keychain", "キーチェーンに保存できませんでした"),
+        "{} 没写完就断了，用基础整理的": ("{} stopped before finishing. Tidied with Basic", "{} の返事が途中で切れたため、「基本の整理」を使いました"),
+        "{} 不肯整理这段话，用基础整理的": ("{} declined this text. Tidied with Basic", "{} に断られたため、「基本の整理」を使いました"),
         "{} 的 key 是空的": ("The {} key is empty", "{} のキーが空です"),
         "不像是 Groq key —— 应该以 gsk_ 开头": ("That doesn’t look like a Groq key. It should start with gsk_", "Groq のキーではないようです。gsk_ で始まるはずです"),
         "响应解析失败": ("Couldn’t read the response", "応答を解析できませんでした"),
