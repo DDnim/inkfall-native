@@ -324,9 +324,16 @@ final class TextGenerationAPITests: XCTestCase {
 
     /// 默认都会先想一阵，而加工是高频小活儿：能关就关，关不掉的压到 low。
     func testReasoningIsOffOrLowForEveryModel() {
-        let expected = ["gpt-6-luna": "none", "gpt-6.1-terra": "none", "gpt-6.2-sol": "low",
-                        "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low",
-                        "deepseek/deepseek-v4.1-flash": "none", "anthropic/claude-haiku-5.5": "none",
+        let expected = ["gpt-6-luna": "none", "gpt-6.1-terra": "none", "gpt-6.2-sol": "low", "gpt-6.3-astra": "low",
+                        "openai/gpt-oss-20b": "low", "openai/gpt-oss-120b": "low", "qwen/qwen3.8-27b": "none",
+                        "deepseek/deepseek-v4.1-flash-1214": "none", "deepseek/deepseek-v4-pro-0813": "none",
+                        "anthropic/claude-haiku-5.5": "none", "anthropic/claude-sonnet-5.6": "low", "anthropic/claude-opus-5.6": "low",
+                        "openai/gpt-6-luna": "none", "openai/gpt-6.1-terra": "none", "openai/gpt-6.3-astra": "low",
+                        "google/gemini-3.5-flash-lite": "minimal", "google/gemini-helium": "minimal", "google/gemini-4-neon": "low",
+                        "qwen/qwen4-35b-a3b": "none", "qwen/qwen4-max": "none",
+                        "mistralai/mistral-5-nano": "low", "mistralai/mistral-5-flash": "low",
+                        "moonshotai/kimi-k3.2-flash": "low", "minimax/minimax-m3.1-flash": "low", "z-ai/glm-5.3-flash": "low",
+                        "tencent/hy4.1-flash": "none", "meta/muse-ember-1.1": "minimal", "x-ai/grok-4.7": "low",
                         "deepseek-flash": "none", "deepseek-v4-pro": "none", "qwen3.8-flash": "none", "qwen4-max": "none",
                         "qwen/qwen3.8-flash": "none", "mistralai/mistral-small-2603": "none"]
         for provider in CloudProvider.postProcessing where TextGenerationAPI.wire(provider) == .responses {
@@ -337,6 +344,28 @@ final class TextGenerationAPITests: XCTestCase {
                 XCTAssertEqual((body["reasoning"] as? [String: Any])?["effort"] as? String, expected[model], model)
             }
         }
+    }
+
+    /// 标着「不推荐」「预览」的不能是默认（Groq 例外：能直接用的正式版只有那两个老的）。
+    func testMarkedModelsAreListedAndNeverTheDefault() {
+        let listed = Set(CloudProvider.postProcessing.flatMap { ProviderModels.postProcessing($0) })
+        XCTAssertEqual(ProviderModels.heavy.union(ProviderModels.preview).union(ProviderModels.notRecommended).subtracting(listed),
+                       [], "型号删了，标记也要删")
+        for provider in CloudProvider.postProcessing where provider != .groq && provider != .custom {
+            for fast in [true, false] {
+                XCTAssertEqual(ProviderModels.mark(ProviderModels.postProcessingDefault(provider, fast: fast)), "", provider.rawValue)
+            }
+        }
+        XCTAssertEqual(ProviderModels.mark("claude-opus-5-6"), "（较慢，不推荐）")
+        XCTAssertEqual(ProviderModels.mark("openai/gpt-oss-20b"), "（不推荐）")
+        XCTAssertEqual(ProviderModels.mark("mistral-5-flash"), "（预览）")
+    }
+
+    /// Neon 不收 minimal，发了就是 400。
+    func testGeminiNeonThinksAtLow() {
+        let body = json(TextGenerationAPI.body(provider: .gemini, model: "gemini-4-neon", instructions: "a", input: "b"))
+        let config = body["generationConfig"] as? [String: Any]
+        XCTAssertEqual((config?["thinkingConfig"] as? [String: Any])?["thinkingLevel"] as? String, "low")
     }
 
     /// Gemini 没有 instructions 字段，两段拼一起；思考压到最低，不发温度。

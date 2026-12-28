@@ -280,7 +280,7 @@ public enum LocalModels {
 ///
 /// - 每张表的**第一个是默认**。没选过的人用它；存着的型号不在表里（下架了、写错了）也换成它，
 ///   所以从表里删掉一个型号就等于把选了它的人迁走，不用另写迁移。
-/// - 只收正式版：预览版说停就停（gemini-3.1-flash-lite-preview 就是这么没的）。
+/// - 默认只用正式版：预览版说停就停（gemini-3.1-flash-lite-preview 就是这么没的）。加工里收了几个新出的，标「（预览）」。
 /// - 加新型号前先看 `TextGenerationAPI.reasoningEffort`：思考要能关掉或压低，不然一句话要等很久。
 public enum ProviderModels {
     /// 转写能选的型号。
@@ -302,22 +302,30 @@ public enum ProviderModels {
     }
     public static let geminiDedicatedTranscription = "gemini-transcribe-1"
 
-    /// 加工能选的型号，从快到强。
+    /// 加工能选的型号，从快到强。第一个是口语的默认，总结类的默认见 `postProcessingDefault`。
     public static func postProcessing(_ provider: CloudProvider) -> [String] {
         switch provider {
-        case .openai: return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]
-        case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
-        case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium"]
+        case .openai: return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"]
+        case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
+        case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium", "gemini-4-neon"]
         case .cohere, .xai, .elevenlabs: return []   // 只做转写
         case .custom: return []   // 型号是用户自己填的（`AppSettings.customModel`）
-        // 只收清单里 `reasoning.mandatory` 不是 true 的，不然思考关不掉。
-        case .openrouter: return ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
-                                  "qwen/qwen3.8-flash", "mistralai/mistral-small-2603"]
+        // 前两个是默认，后面按厂商排。每个的思考档位照清单里的 `reasoning` 定（见 `TextGenerationAPI.reasoningEffort`）。
+        case .openrouter: return ["deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-haiku-5.5",
+                                  "anthropic/claude-sonnet-5.6", "anthropic/claude-opus-5.6",
+                                  "openai/gpt-6-luna", "openai/gpt-6.1-terra", "openai/gpt-6.3-astra",
+                                  "google/gemini-3.5-flash-lite", "google/gemini-helium", "google/gemini-4-neon",
+                                  "deepseek/deepseek-v4-pro-0813",
+                                  "qwen/qwen3.8-flash", "qwen/qwen4-35b-a3b", "qwen/qwen4-max",
+                                  "mistralai/mistral-small-2603", "mistralai/mistral-5-nano", "mistralai/mistral-5-flash",
+                                  "moonshotai/kimi-k3.2-flash", "minimax/minimax-m3.1-flash", "z-ai/glm-5.3-flash",
+                                  "tencent/hy4.1-flash", "meta/muse-ember-1.1", "x-ai/grok-4.7"]
         // `deepseek-flash` 不带版本号，一直指着最新的那一版。
         case .deepseek: return ["deepseek-flash", "deepseek-v4-pro"]
-        case .anthropic: return ["claude-haiku-5-5", "claude-sonnet-5-6"]
+        case .anthropic: return ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"]
         // Medium 3.5 在 2026-10-31 停止维护，官方让换 Large 4。
-        case .mistral: return ["mistral-small-2603", "mistral-large-4-0"]
+        case .mistral: return ["mistral-small-2603", "mistral-5-nano", "mistral-5-flash", "mistral-large-4-0"]
+        // qwen4-35b-a3b 没收：官方说有些开源版只能流式输出，我们发的是一次性请求。OpenRouter 里有。
         case .qwen: return ["qwen3.8-flash", "qwen4-max"]
         }
     }
@@ -328,16 +336,43 @@ public enum ProviderModels {
     /// gpt-oss-20b / 120b 2025-08 · gemini-3.5-flash-lite 2026-07-21 · gpt-6-luna 2026-09-22 ·
     /// gpt-6.1-terra 2026-10-26 · gpt-6.2-sol 2026-11-17 · gemini-helium 2026-12-18
     /// OpenRouter 上架日：mistral-small-2603 2026-03-16 · qwen3.8-flash 2026-08-26 ·
-    /// deepseek-v4.1-flash 2026-09-10 · claude-haiku-5.5 2026-10-07
+    /// deepseek-v4.1-flash-1214 2026-12-14 · deepseek-v4-pro-0813 2026-08-13 · qwen4-35b-a3b 2026-12-04 ·
+    /// kimi-k3.2-flash 2026-12-25 · minimax-m3.1-flash 2026-10-19 · glm-5.3-flash 2026-08-26 ·
+    /// hy4.1-flash 2026-12-24 · muse-ember-1.1 2026-12-08 · grok-4.7 2026-09-22；其余和直连的同一天前后
+    /// OpenAI gpt-6.3-astra 2026-12-11 · Google gemini-4-neon 2026-11-18 · Groq 的 qwen3.8-27b 2026-08-15
     /// DeepSeek 直连：deepseek-flash（现在是 V4.1-Flash-1214）2026-12-14 · deepseek-v4-pro 2026-08-13
-    /// Claude 直连：claude-haiku-5-5 2026-10-07 · claude-sonnet-5-6 2026-12-21
-    /// Mistral 直连：mistral-small-2603 2026-03-16 · mistral-large-4-0 2026-10-06（公开预览，现在是正式版）
+    /// Claude 直连：claude-haiku-5-5 2026-10-07 · claude-sonnet-5-6 2026-12-21 · claude-opus-5-6 2026-12-21
+    /// Mistral 直连：mistral-small-2603 2026-03-16 · mistral-5-nano / flash 2026-12-18（公开预览）· mistral-large-4-0 2026-10-06（公开预览，现在是正式版）
     /// 阿里云直连：qwen3.8-flash 2026-08-26 · qwen4-max 2026-11-16
     public static let notRecommended: Set<String> = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
-    /// 没选过时用哪个：整理口语用最快的，总结、邮件、纪要用第二档。
+    /// 太大、太重的旗舰：还能选，界面上标「（较慢，不推荐）」。整理一段话用不上，人却在等。
+    /// 判断的线：**思考关不掉，而且输出价在每百万 token 15 美元以上**。每次发版时和上面一起核。
+    /// 2026-12-28：gpt-6.3-astra 40 · claude-opus-5-6 20 · gemini-4-neon 15。
+    /// 没过线的最贵的是 gpt-6.2-sol 和 claude-sonnet-5-6，都是 10。
+    public static let heavy: Set<String> = [
+        "gpt-6.3-astra", "claude-opus-5-6", "gemini-4-neon",
+        "openai/gpt-6.3-astra", "anthropic/claude-opus-5.6", "google/gemini-4-neon",
+    ]
+
+    /// 厂商自己标着预览的：可能突然停掉，停了就从表里删。转正后从这里删。
+    public static let preview: Set<String> = [
+        "qwen/qwen3.8-27b", "mistral-5-nano", "mistral-5-flash",
+        "mistralai/mistral-5-nano", "mistralai/mistral-5-flash",
+    ]
+
+    /// 型号名后面标的那句，没有就是空串。
+    public static func mark(_ model: String) -> String {
+        if heavy.contains(model) { return L("（较慢，不推荐）") }
+        if notRecommended.contains(model) { return L("（不推荐）") }
+        return preview.contains(model) ? L("（预览）") : ""
+    }
+
+    /// 没选过时用哪个：整理口语用最快的，总结、邮件、纪要用强一档的。
     public static func postProcessingDefault(_ provider: CloudProvider, fast: Bool) -> String {
         let models = postProcessing(provider)
+        // 第二个是预览版，不拿来当默认。
+        if provider == .mistral, !fast { return "mistral-large-4-0" }
         return (fast ? models.first : models.dropFirst().first) ?? ""
     }
 }

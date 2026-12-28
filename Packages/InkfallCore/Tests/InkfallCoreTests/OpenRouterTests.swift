@@ -76,17 +76,17 @@ final class OpenRouterTests: XCTestCase {
     // MARK: 整理
 
     func testCleanUpRequest() throws {
-        XCTAssertEqual(ProviderModels.postProcessing(.openrouter),
-                       ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
-                        "qwen/qwen3.8-flash", "mistralai/mistral-small-2603"])
+        XCTAssertEqual(ProviderModels.postProcessing(.openrouter).prefix(2),
+                       ["deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-haiku-5.5"], "这两个是默认")
         for model in ProviderModels.postProcessing(.openrouter) {
             XCTAssertEqual(TextGenerationAPI.endpoint(provider: .openrouter, model: model)?.absoluteString,
                            "https://openrouter.ai/api/v1/responses")
             let data = try XCTUnwrap(TextGenerationAPI.body(provider: .openrouter, model: model,
                                                             instructions: "做这个", input: "这段话"))
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+            let effort = try XCTUnwrap(TextGenerationAPI.reasoningEffort(model: model), model)
             XCTAssertEqual(object, ["model": model, "instructions": "做这个", "input": "这段话",
-                                    "reasoning": ["effort": "none"]])
+                                    "reasoning": ["effort": effort]])
         }
         // 不报 App 的名字和网址。
         XCTAssertEqual(TextGenerationAPI.headers(provider: .openrouter, key: "k"),
@@ -113,7 +113,7 @@ final class OpenRouterTests: XCTestCase {
         XCTAssertEqual(s.postProcessingProvider, .openrouter)
         XCTAssertEqual(s.activeCloudProviders, [.openrouter])
         XCTAssertEqual(TranscriptionAPI.model(for: .openrouter, settings: s), "x-ai/grok-stt-2.0")
-        XCTAssertEqual(s.postProcessingModel(for: .light), "deepseek/deepseek-v4.1-flash")
+        XCTAssertEqual(s.postProcessingModel(for: .light), "deepseek/deepseek-v4.1-flash-1214")
         XCTAssertEqual(s.postProcessingModel(for: .email), "anthropic/claude-haiku-5.5")
     }
 

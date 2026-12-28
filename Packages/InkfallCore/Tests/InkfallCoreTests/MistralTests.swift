@@ -9,8 +9,9 @@ final class MistralTests: XCTestCase {
         XCTAssertEqual(TextGenerationAPI.headers(provider: .mistral, key: "k")["Authorization"], "Bearer k")
         XCTAssertEqual(APIKeyNormalization.environmentVariableName(.mistral), "INKFALL_MISTRAL_API_KEY")
         // Large 4 不收 none，low 是最轻的一档；省掉就是 high。
-        XCTAssertEqual(ProviderModels.postProcessing(.mistral), ["mistral-small-2603", "mistral-large-4-0"])
-        for (model, effort) in [("mistral-small-2603", "none"), ("mistral-large-4-0", "low")] {
+        XCTAssertEqual(ProviderModels.postProcessing(.mistral), ["mistral-small-2603", "mistral-5-nano", "mistral-5-flash", "mistral-large-4-0"])
+        for (model, effort) in [("mistral-small-2603", "none"), ("mistral-5-nano", "low"),
+                                ("mistral-5-flash", "low"), ("mistral-large-4-0", "low")] {
             let data = try XCTUnwrap(TextGenerationAPI.body(provider: .mistral, model: model,
                                                             instructions: "做这个", input: "这段话"))
             XCTAssertEqual(try JSONSerialization.jsonObject(with: data) as? NSDictionary, [

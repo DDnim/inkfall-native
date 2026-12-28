@@ -114,7 +114,12 @@ CDHash 都变，辅助功能授权会随之失效** —— 每改一行都要重
 
 ### 发版
 
-先核一遍整理用的模型（`ProviderModels`）：发行超过一年的加进 `notRecommended`，停用的换掉。
+先核一遍整理用的模型（`ProviderModels`）：
+
+- 各家新出的加进来，停用的换掉
+- 太大、太重的加进 `heavy`，界面上标「（较慢，不推荐）」：思考关不掉，而且输出价在每百万 token 15 美元以上
+- 发行超过一年的加进 `notRecommended`；预览版转正了就从 `preview` 删掉
+
 再改 `project.yml` 的 `MARKETING_VERSION`，提交，然后：
 
 ```sh
@@ -131,7 +136,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**292 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
+**294 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证

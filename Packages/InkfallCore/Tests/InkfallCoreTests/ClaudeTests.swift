@@ -10,7 +10,7 @@ final class ClaudeTests: XCTestCase {
     }
 
     func testRequest() throws {
-        XCTAssertEqual(ProviderModels.postProcessing(.anthropic), ["claude-haiku-5-5", "claude-sonnet-5-6"])
+        XCTAssertEqual(ProviderModels.postProcessing(.anthropic), ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"])
         XCTAssertEqual(TextGenerationAPI.endpoint(provider: .anthropic, model: "x")?.absoluteString,
                        "https://api.anthropic.com/v1/messages")
         XCTAssertEqual(TextGenerationAPI.headers(provider: .anthropic, key: "k"),
@@ -20,11 +20,13 @@ final class ClaudeTests: XCTestCase {
             "model": "claude-haiku-5-5", "max_tokens": 16_000, "system": "做这个",
             "messages": [["role": "user", "content": "这段话"]], "thinking": ["type": "disabled"],
         ])
-        // Sonnet 5.6 一直会思考，发 thinking: disabled 是 400，只能把力气调到最低。
-        XCTAssertEqual(try body("claude-sonnet-5-6"), [
-            "model": "claude-sonnet-5-6", "max_tokens": 16_000, "system": "做这个",
-            "messages": [["role": "user", "content": "这段话"]], "output_config": ["effort": "low"],
-        ])
+        // Sonnet、Opus 5.6 一直会思考，发 thinking: disabled 是 400，只能把力气调到最低。
+        for model in ["claude-sonnet-5-6", "claude-opus-5-6"] {
+            XCTAssertEqual(try body(model), [
+                "model": model, "max_tokens": 16_000, "system": "做这个",
+                "messages": [["role": "user", "content": "这段话"]], "output_config": ["effort": "low"],
+            ])
+        }
     }
 
     private func parse(_ json: String) throws -> String {

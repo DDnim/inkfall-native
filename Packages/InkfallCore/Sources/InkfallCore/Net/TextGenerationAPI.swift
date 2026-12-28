@@ -120,8 +120,8 @@ public enum TextGenerationAPI {
         case .gemini:
             payload = [
                 "contents": [["parts": [["text": "\(instructions)\n\n\(input)"]]]],
-                // helium 默认想到 high。温度不发：3.5 起已弃用，官方说以后可能直接 400。
-                "generationConfig": ["thinkingConfig": ["thinkingLevel": "minimal"]],
+                // helium 默认想到 high；neon 最低只收 low。温度不发：3.5 起已弃用，官方说以后可能直接 400。
+                "generationConfig": ["thinkingConfig": ["thinkingLevel": model == "gemini-4-neon" ? "low" : "minimal"]],
             ]
         case nil:
             return nil
@@ -153,11 +153,11 @@ public enum TextGenerationAPI {
             "system": instructions,
             "messages": [["role": "user", "content": input]],
         ]
-        if model == "claude-sonnet-5-6" {
-            // 关不掉思考，发 thinking 会 400。官方说从 low 开始。
-            request["output_config"] = ["effort": "low"]
-        } else {
+        if model == "claude-haiku-5-5" {
             request["thinking"] = ["type": "disabled"]
+        } else {
+            // Sonnet、Opus 5.6 关不掉思考，发 disabled 会 400。官方说从 low 开始。
+            request["output_config"] = ["effort": "low"]
         }
         return request
     }
@@ -168,11 +168,19 @@ public enum TextGenerationAPI {
         switch model {
         case "gpt-6-luna", "gpt-6.1-terra": return "none"
         case "deepseek-flash", "deepseek-v4-pro": return "none"   // 默认是 high
-        case "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",
-             "qwen/qwen3.8-flash", "mistralai/mistral-small-2603", "mistral-small-2603": return "none"
+        case "mistral-small-2603", "qwen/qwen3.8-27b": return "none"
+        // OpenRouter：照它清单里的 supported_efforts，取最轻的一档。
+        case "deepseek/deepseek-v4.1-flash-1214", "deepseek/deepseek-v4-pro-0813", "anthropic/claude-haiku-5.5",
+             "openai/gpt-6-luna", "openai/gpt-6.1-terra", "qwen/qwen3.8-flash", "qwen/qwen4-35b-a3b", "qwen/qwen4-max",
+             "mistralai/mistral-small-2603", "tencent/hy4.1-flash": return "none"
+        case "google/gemini-3.5-flash-lite", "google/gemini-helium", "meta/muse-ember-1.1": return "minimal"
+        case "anthropic/claude-sonnet-5.6", "anthropic/claude-opus-5.6", "openai/gpt-6.3-astra", "google/gemini-4-neon",
+             "mistralai/mistral-5-nano", "mistralai/mistral-5-flash", "moonshotai/kimi-k3.2-flash",
+             "minimax/minimax-m3.1-flash", "z-ai/glm-5.3-flash", "x-ai/grok-4.7": return "low"
+        case "mistral-5-nano", "mistral-5-flash": return "low"   // 关不掉，默认 high
         case "mistral-large-4-0": return "low"   // 只收 low / medium / high，默认 high
         case "qwen3.8-flash", "qwen4-max": return "none"   // 默认是 xhigh / high
-        case "gpt-6.2-sol": return "low"   // 传 none 会被拒
+        case "gpt-6.2-sol", "gpt-6.3-astra": return "low"   // 传 none 会被拒
         case _ where model.contains("gpt-oss"): return "low"   // 只收 low / medium / high
         default: return nil
         }

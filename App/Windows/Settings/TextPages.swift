@@ -227,10 +227,10 @@ struct ProcessingPage: View {
     }
 
     private static var traits: [String: String] { [
-        "gpt-6-luna": L("快，最便宜"), "gpt-6.1-terra": L("文笔更自然"), "gpt-6.2-sol": L("最强，慢一些"),
+        "gpt-6-luna": L("快，最便宜"), "gpt-6.1-terra": L("文笔更自然"), "gpt-6.2-sol": L("更强，慢一些"),
         "openai/gpt-oss-20b": L("最快"), "openai/gpt-oss-120b": L("更强"),
         "gemini-3.5-flash-lite": L("快"), "gemini-helium": L("更强"),
-        "deepseek/deepseek-v4.1-flash": L("最便宜"),
+        "deepseek/deepseek-v4.1-flash-1214": L("最便宜"),
         "deepseek-flash": L("快"), "deepseek-v4-pro": L("更强"),
         "claude-haiku-5-5": L("快"), "claude-sonnet-5-6": L("更强，慢一些"),
         "mistral-small-2603": L("快"), "mistral-large-4-0": L("更强，慢一些"),
@@ -301,7 +301,7 @@ struct ProcessingPage: View {
                 set: { model.settings.setPostProcessingModel($0, for: preset) })) {
                 ForEach(ProviderModels.postProcessing(current), id: \.self) { id in
                     Text([id, Self.traits[id]].compactMap { $0 }.joined(separator: " · ")
-                         + (ProviderModels.notRecommended.contains(id) ? L("（不推荐）") : "")).tag(id)
+                         + ProviderModels.mark(id)).tag(id)
                 }
             }
             .labelsHidden().fixedSize()
