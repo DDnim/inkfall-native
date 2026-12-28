@@ -24,6 +24,7 @@ enum KeychainStore {
         case .openrouter: return "openrouter_api_key"
         case .deepseek: return "deepseek_api_key"
         case .xai: return "xai_api_key"
+        case .elevenlabs: return "elevenlabs_api_key"
         case .anthropic: return "anthropic_api_key"
         case .mistral: return "mistral_api_key"
         case .qwen: return "qwen_api_key"

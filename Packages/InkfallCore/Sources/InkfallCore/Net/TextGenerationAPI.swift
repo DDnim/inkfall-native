@@ -28,7 +28,7 @@ public enum TextGenerationAPI {
         case .custom: return .chat    // 各种服务器都有的只有这一条
         case .anthropic: return .messages
         case .gemini: return .gemini
-        case .cohere, .xai: return nil
+        case .cohere, .xai, .elevenlabs: return nil
         }
     }
 
@@ -77,14 +77,14 @@ public enum TextGenerationAPI {
                 withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? model
             return URL(string:
                 "https://generativelanguage.googleapis.com/v1beta/models/\(escaped):generateContent")
-        case .cohere, .xai:
+        case .cohere, .xai, .elevenlabs:
             return nil   // 只接了转写
         }
     }
 
     public static func headers(provider: CloudProvider, key: String) -> [String: String] {
         switch provider {
-        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .mistral, .qwen:
+        case .openai, .groq, .cohere, .openrouter, .deepseek, .xai, .elevenlabs, .mistral, .qwen:
             return ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
         case .custom:
             var headers = ["Content-Type": "application/json"]

@@ -82,6 +82,7 @@ struct TranscriptionPage: View {
         case .groq: return L("key 以 gsk_ 开头，整段粘进来也行。")
         case .openrouter: return L("声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。")
         case .xai: return L("做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。")
+        case .elevenlabs: return L("会去掉口头禅。每次都带上专有名词表，每小时因此多收 0.05 美元（原价 0.20）。")
         case .openai, .gemini, .deepseek, .anthropic, .mistral, .qwen, .custom: return nil
         }
     }
@@ -241,11 +242,11 @@ struct ProcessingPage: View {
         case .openrouter: return L("文字先到 OpenRouter，再转给运行这个型号的公司。")
         case .deepseek: return DeepSeekPeak.note()
         case .qwen: return L("阿里云的 Qwen，key 在百炼控制台拿。")
-        case .openai, .groq, .gemini, .cohere, .xai, .anthropic, .mistral, .custom: return nil
+        case .openai, .groq, .gemini, .cohere, .xai, .elevenlabs, .anthropic, .mistral, .custom: return nil
         }
     }
 
-    /// 默认和转写同一家，也可以单独选。转写那家不会整理（本机、Cohere、xAI）时没有「同一家」这一项。
+    /// 默认和转写同一家，也可以单独选。转写那家不会整理（本机、Cohere、xAI、ElevenLabs）时没有「同一家」这一项。
     private var provider: some View {
         let speech = model.settings.transcriptionMode.cloudProviderForSelfTest
         let same = model.settings.followableProvider

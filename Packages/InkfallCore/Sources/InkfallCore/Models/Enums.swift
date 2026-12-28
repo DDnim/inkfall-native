@@ -3,7 +3,7 @@ import Foundation
 // MARK: - 转写模式
 
 public enum TranscriptionMode: String, Codable, Sendable, CaseIterable {
-    case openai, groq, gemini, cohere, openrouter, xai, local
+    case openai, groq, gemini, cohere, openrouter, xai, elevenlabs, local
 
     /// 对应的云供应商；local 没有。两边的名字是同一个。
     public var cloudProviderForSelfTest: CloudProvider? {
@@ -29,9 +29,11 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
     case custom
     /// 做 Grok 的那家，只接了转写。
     case xai
+    /// 只接了转写。
+    case elevenlabs
 
     /// 能做转写的那几家，按设置页上的顺序。
-    public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .openrouter]
+    public static let transcription: [CloudProvider] = [.cohere, .groq, .openai, .gemini, .xai, .elevenlabs, .openrouter]
     /// 能做加工的那几家，按设置页上的顺序：最多人有 key 的在前，中转在后，自己填地址的最后。
     public static let postProcessing: [CloudProvider] = [.openai, .anthropic, .gemini, .groq, .deepseek, .qwen, .mistral, .openrouter, .custom]
 
@@ -49,6 +51,7 @@ public enum CloudProvider: String, Codable, Sendable, CaseIterable {
         case .custom: return L("自定义地址")
         // 光写 xAI 认不出是谁，光写 Grok 又会和 Groq 看混。
         case .xai: return "xAI (Grok)"
+        case .elevenlabs: return "ElevenLabs"
         }
     }
 
@@ -294,6 +297,7 @@ public enum ProviderModels {
         case .openrouter: return ["x-ai/grok-stt-2.0", "elevenlabs/scribe-v3", "qwen/qwen-audio-3.1-asr-flash"]
         case .deepseek, .anthropic, .mistral, .qwen, .custom: return []   // 只接了加工
         case .xai: return ["grok-voice-transcribe-2.0"]
+        case .elevenlabs: return ["scribe_v3"]
         }
     }
     public static let geminiDedicatedTranscription = "gemini-transcribe-1"
@@ -304,7 +308,7 @@ public enum ProviderModels {
         case .openai: return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]
         case .groq: return ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
         case .gemini: return ["gemini-3.5-flash-lite", "gemini-helium"]
-        case .cohere, .xai: return []   // 只做转写
+        case .cohere, .xai, .elevenlabs: return []   // 只做转写
         case .custom: return []   // 型号是用户自己填的（`AppSettings.customModel`）
         // 只收清单里 `reasoning.mandatory` 不是 true 的，不然思考关不掉。
         case .openrouter: return ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5",

@@ -166,6 +166,7 @@ enum UIStrings {
         "会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。": ("Drops “um” and repeated words. Free keys allow 20 requests a minute, 1,000 a month.", "「えーと」や言い直しを省きます。無料キーは毎分 20 回、毎月 1000 回まで。"),
         "声音先到 OpenRouter，再转给运行这个型号的公司。一把 key 转写和整理都能用。": ("Audio goes to OpenRouter first, then to the company running this model. One key covers transcribing and tidying.", "声はまず OpenRouter に送られ、そこからこのモデルを動かす会社に渡されます。1 つのキーで文字起こしと整理の両方に使えます。"),
         "做 Grok 的那家，和 Groq 不是一家。key 在 console.x.ai 拿。": ("The makers of Grok, not Groq. Get a key at console.x.ai.", "Grok の開発元で、Groq とは別の会社です。キーは console.x.ai で取得できます。"),
+        "会去掉口头禅。每次都带上专有名词表，每小时因此多收 0.05 美元（原价 0.20）。": ("Drops filler words. Your word list is sent each time, which adds $0.05 to the $0.20 hourly price.", "「えーと」などを省きます。用語リストを毎回送るため、1 時間 0.20 ドルに 0.05 ドルが加算されます。"),
         "key 以 gsk_ 开头，整段粘进来也行。": ("Keys start with gsk_. Pasting the whole line is fine.", "キーは gsk_ で始まります。行ごと貼り付けても大丈夫です。"),
         "{} 下好后会自动换上。": ("Switches to {} once it’s downloaded.", "{} のダウンロードが終わると自動で切り替わります。"),
         "声音不离开这台 Mac。5 分钟不用，模型会自己从内存里退出。": ("Audio never leaves this Mac. After 5 idle minutes the model is unloaded from memory.", "声はこの Mac の外に出ません。5 分使わないと、モデルはメモリから解放されます。"),

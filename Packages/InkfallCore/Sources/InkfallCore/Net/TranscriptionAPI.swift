@@ -2,8 +2,8 @@ import Foundation
 
 /// 云端转写请求的**拼装与解析**，不碰网络（spec/05 §1）。
 ///
-/// 六条云端路：OpenAI / Groq / Cohere / OpenRouter / xAI / Gemini。前五条都是
-/// multipart（字段不同的见 `cohereForm`、`openRouterForm`、`xaiForm`）；
+/// 七条云端路：OpenAI / Groq / Cohere / OpenRouter / xAI / ElevenLabs / Gemini。前六条都是
+/// multipart（字段不同的见 `cohereForm`、`openRouterForm`、`xaiForm`、`elevenLabsForm`）；
 /// Gemini 没有转写端点，走 `generateContent` 把音频以 inline_data 塞进去。
 ///
 /// 真正发请求的那一层（`CloudTranscriber`）在 App 里；这里的每个字节
@@ -23,6 +23,8 @@ public enum TranscriptionAPI {
     public static let cohereEndpoint = URL(string: "https://api.cohere.com/v2/audio/transcriptions")!
     public static let openRouterEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/transcriptions")!
     public static let xaiEndpoint = URL(string: "https://api.grok.com/v1/stt")!
+
+    public static let elevenLabsEndpoint = URL(string: "https://api.elevenlabs.io/v1/speech-to-text")!
 
     public enum Failure: LocalizedError, Equatable {
         case noAudio
@@ -84,7 +86,7 @@ public enum TranscriptionAPI {
         case .openrouter: return false
         case .deepseek, .anthropic, .mistral, .qwen, .custom: return false
         // 没有这个参数：回来的 JSON 里总带着检测到的语言。
-        case .xai: return false
+        case .xai, .elevenlabs: return false
         }
     }
 
@@ -130,6 +132,9 @@ public enum TranscriptionAPI {
         case .openrouter:
             guard audio.data.count <= decimalMaxAudioBytes else { throw Failure.audioTooLarge }
             return openRouterForm(model: model, key: key, audio: audio, language: language,
+                                  vocabulary: vocabulary, boundary: boundary)
+        case .elevenlabs:
+            return elevenLabsForm(model: model, key: key, audio: audio, language: language,
                                   vocabulary: vocabulary, boundary: boundary)
         case .xai:
             return xaiForm(model: model, key: key, audio: audio, language: language,
@@ -226,6 +231,22 @@ public enum TranscriptionAPI {
                         body: form.build())
     }
 
+    /// ElevenLabs：声音标签（「（笑声）」）和时间戳都不要；`no_verbatim` 去掉口头禅、说到一半重来的和杂音。
+    /// 带 `keyterms` 要加钱（设置页写着）。
+    private static func elevenLabsForm(model: String, key: String, audio: RecordedAudio, language: String?,
+                                       vocabulary: [String], boundary: String) -> Prepared {
+        var form = MultipartForm(boundary: boundary)
+        form.addField("model_id", model)
+        if let language { form.addField("language_code", language) }
+        form.addFields([("tag_audio_events", "false"), ("timestamps_granularity", "none"), ("no_verbatim", "true")])
+        form.addFields(keyterms(vocabulary).map { ("keyterms", $0) })
+        form.addFile("file", filename: MultipartForm.sanitizeFilename(audio.filename),
+                     mimeType: audio.mimeType, data: audio.data)
+        return Prepared(url: elevenLabsEndpoint,
+                        headers: ["xi-api-key": key, "Content-Type": form.contentType],
+                        body: form.build())
+    }
+
     /// 专有名词表 → `keyterms`。xAI 最多 100 个、每个 50 字；ElevenLabs 另外要求不超过 5 个词、
     /// 不带 `<>{}[]\`。取两家都收的：多一个不合规的词，整段转写就是 400。
     static func keyterms(_ vocabulary: [String]) -> [String] {
@@ -318,7 +339,7 @@ public enum TranscriptionAPI {
 
     public static func parse(route: Route, data: Data) throws -> Parsed {
         switch route.provider {
-        case .openai, .groq, .cohere, .openrouter, .xai:
+        case .openai, .groq, .cohere, .openrouter, .xai, .elevenlabs:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = object["text"] as? String else {
                 let message = TextGenerationAPI.errorMessage(in: data)
@@ -328,6 +349,7 @@ public enum TranscriptionAPI {
             guard !text.isEmpty else { throw Failure.emptyTranscript(route.errorLabel) }
             let language = (object["language"] as? String)
                 ?? (object["detectedLanguage"] as? String)
+                ?? (object["language_code"] as? String)
                 ?? soleLanguage(object["languages"])
             return Parsed(text: text, language: language)
         case .deepseek, .anthropic, .mistral, .qwen, .custom:

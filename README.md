@@ -2,7 +2,7 @@
 
 落音 Inkfall 的 macOS 客户端 —— **原生 Swift / SwiftUI**。按住一个键说话，
 文字落回你刚才那个窗口。转写可以在本机跑（推理运行时编译进二进制，不需要
-另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter，或只做转写的 Cohere / xAI。转写完可以再过一遍模型**加工**（云端 API）。
+另外装 Python 环境），也可以走云端：自带 key 的 OpenAI / Groq / Gemini / OpenRouter，或只做转写的 Cohere / xAI / ElevenLabs。转写完可以再过一遍模型**加工**（云端 API）。
 
 这个仓库是 `inkfall-app`（Tauri 2 / Rust + WebView）的重写，目标是取代它。
 
@@ -31,7 +31,7 @@
 ### 加工：转写完再过一遍模型
 
 九个预设（基础整理 / 轻度整理 / 清理口语 / 润色表达 / 简短总结 / 邮件 /
-笔记 / 会议纪要 / 自定义），走 OpenAI / Groq / Gemini / DeepSeek / OpenRouter 的 API（key 存钥匙串；
+笔记 / 会议纪要 / 自定义），走 OpenAI / Claude / Gemini / Groq / DeepSeek / Qwen / Mistral / OpenRouter 的 API（key 存钥匙串；
 Groq 的 `gpt-oss-20b` 又快又便宜，是默认）。整理默认和转写用同一家，
 也可以在「整理」页单独选一家（换了转写也不变），
 或者填自己的地址（Ollama、LM Studio 等 OpenAI 兼容的服务，key 可以不填）。用哪个模型也在那里选，每种预设各记各的；能选的型号都在 `ProviderModels`。
@@ -131,7 +131,7 @@ cd Packages/InkfallCore && \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-**246 个纯逻辑测试，0 失败。** 绝大部分从 `inkfall-app` 的
+**291 个纯逻辑测试，0 失败。**（2026-12-28） 绝大部分从 `inkfall-app` 的
 `regression_tests.rs` 移植 —— 重写期间唯一的安全网。
 
 ### 自测：UI 与系统集成怎么取证
