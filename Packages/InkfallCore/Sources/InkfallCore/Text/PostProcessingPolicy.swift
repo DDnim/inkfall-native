@@ -79,28 +79,16 @@ public enum PostProcessingPolicy {
 
 public extension AppSettings {
 
-    /// 某个预设实际会用的模型。每个预设可以单独配一档（快档用小模型，
-    /// 重活儿用大模型），没配过就回落到供应商的全局选择。
+    /// 某个预设实际会用的模型。每个预设、每家供应商各记各的，没选过就用默认
+    /// （快档用小模型，重活儿用大模型）。
     func postProcessingModel(for preset: PostProcessingPreset) -> String {
-        let config = postProcessingPresetModels[preset.rawValue]
-        switch postProcessingProvider {
-        case .openai: return config?.openaiModel ?? selectedOpenAiPostProcessModel
-        case .groq: return config?.groqModel ?? selectedGroqPostProcessModel
-        case .gemini: return config?.geminiModel ?? selectedGeminiPostProcessModel
-        case .cohere: return ""   // 不做加工；`sanitize()` 不会让它留在这里
-        }
+        postProcessingModels[preset.rawValue]?[postProcessingProvider.rawValue]
+            ?? ProviderModels.postProcessingDefault(postProcessingProvider, fast: preset.prefersFastModel)
     }
 
     /// 给某个预设换模型，只动**当前供应商**那一格：
     /// 别的预设、别的供应商各记各的，切回去时还是原来选的。
     mutating func setPostProcessingModel(_ model: String, for preset: PostProcessingPreset) {
-        var config = postProcessingPresetModels[preset.rawValue] ?? .default(for: preset)
-        switch postProcessingProvider {
-        case .openai: config.openaiModel = model
-        case .groq: config.groqModel = model
-        case .gemini: config.geminiModel = model
-        case .cohere: return
-        }
-        postProcessingPresetModels[preset.rawValue] = config
+        postProcessingModels[preset.rawValue, default: [:]][postProcessingProvider.rawValue] = model
     }
 }

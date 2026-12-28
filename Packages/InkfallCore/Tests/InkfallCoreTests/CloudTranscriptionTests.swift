@@ -51,7 +51,7 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testGroqRequestShape() throws {
         let prepared = try TranscriptionAPI.prepare(
-            route: .groq(model: "whisper-large-v3-turbo", key: "gsk_abc"),
+            route: .init(provider: .groq, model: "whisper-large-v3-turbo", key: "gsk_abc"),
             audio: audio, language: "zh", boundary: "InkfallBoundaryTEST")
         XCTAssertEqual(prepared.url.absoluteString, "https://api.groq.com/openai/v1/audio/transcriptions")
         XCTAssertEqual(prepared.headers["Authorization"], "Bearer gsk_abc")
@@ -68,7 +68,7 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testOpenAIEndpointAndAutoLanguageOmitsField() throws {
         let prepared = try TranscriptionAPI.prepare(
-            route: .openai(model: "gpt-transcribe", key: "sk-1"),
+            route: .init(provider: .openai, model: "gpt-transcribe", key: "sk-1"),
             audio: audio, language: nil, boundary: "B")
         XCTAssertEqual(prepared.url.absoluteString, "https://api.openai.com/v1/audio/transcriptions")
         XCTAssertEqual(prepared.headers["Authorization"], "Bearer sk-1")
@@ -81,7 +81,7 @@ final class TranscriptionAPITests: XCTestCase {
     /// gpt-transcribe 用复数的 `languages[]`，不能和 `language` 一起发；
     /// 听出来的语言也在 `languages` 里，只有一种时才算数。
     func testOpenAILanguagesArePlural() throws {
-        let route = TranscriptionAPI.Route.openai(model: "gpt-transcribe", key: "sk-1")
+        let route = TranscriptionAPI.Route(provider: .openai, model: "gpt-transcribe", key: "sk-1")
         let body = String(decoding: try TranscriptionAPI.prepare(
             route: route, audio: audio, language: "zh", boundary: "B").body, as: UTF8.self)
         XCTAssertTrue(body.contains("name=\"languages[]\"\r\n\r\nzh\r\n"))
@@ -98,7 +98,7 @@ final class TranscriptionAPITests: XCTestCase {
     func testGeminiDedicatedModelSendsAudioOnly() throws {
         func object(_ language: String?) throws -> [String: Any] {
             let prepared = try TranscriptionAPI.prepare(
-                route: .gemini(model: "gemini-transcribe-1", key: "g-1"), audio: audio,
+                route: .init(provider: .gemini, model: "gemini-transcribe-1", key: "g-1"), audio: audio,
                 language: language, languageInstruction: "Transcribe in Chinese.")
             return try XCTUnwrap(JSONSerialization.jsonObject(with: prepared.body) as? [String: Any])
         }
@@ -113,7 +113,7 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testVocabularyBecomesPrompt() throws {
         let direct = try TranscriptionAPI.prepare(
-            route: .groq(model: "whisper-large-v3", key: "k"), audio: audio, language: nil,
+            route: .init(provider: .groq, model: "whisper-large-v3", key: "k"), audio: audio, language: nil,
             vocabulary: [" 落音", "Inkfall", "落音", ""], boundary: "B")
         let body = String(decoding: direct.body, as: UTF8.self)
         XCTAssertTrue(body.contains("Content-Disposition: form-data; name=\"prompt\"\r\n\r\n落音, Inkfall\r\n"))
@@ -121,7 +121,7 @@ final class TranscriptionAPITests: XCTestCase {
 
     /// 语言必填、没有 prompt、文件在最后 —— 三条都是会直接 400 或白送的地方。
     func testCohereRequestShape() throws {
-        let route = TranscriptionAPI.Route.cohere(model: "cohere-transcribe-2.0", key: "co-1")
+        let route = TranscriptionAPI.Route(provider: .cohere, model: "cohere-transcribe-2.0", key: "co-1")
         let prepared = try TranscriptionAPI.prepare(route: route, audio: audio, language: nil,
                                                     vocabulary: ["落音"], boundary: "B")
         XCTAssertEqual(prepared.url.absoluteString, "https://api.cohere.com/v2/audio/transcriptions")
@@ -145,10 +145,10 @@ final class TranscriptionAPITests: XCTestCase {
         var s = defaults
         s.transcriptionMode = .cohere
         s.postProcessingProvider = .gemini
-        s.selectedCohereModel = "made-up"
+        s.setTranscriptionModel("made-up", for: .cohere)
         s.sanitize()
         XCTAssertEqual(s.postProcessingProvider, .gemini)
-        XCTAssertEqual(s.selectedCohereModel, "cohere-transcribe-2.0")
+        XCTAssertEqual(s.transcriptionModel(for: .cohere), "cohere-transcribe-2.0")
         XCTAssertEqual(TranscriptionAPI.model(for: .cohere, settings: s), "cohere-transcribe-2.0")
         XCTAssertEqual(s.activeCloudProviders, [.cohere, .gemini])
         s.postProcessingProvider = .cohere
@@ -160,7 +160,7 @@ final class TranscriptionAPITests: XCTestCase {
         let policy = TranscriptionLanguagePolicy(mode: .auto, fixed: .zh, preferred: [])
         let instruction = TranscriptionAPI.geminiLanguageInstruction(policy: policy, requested: "zh")
         let prepared = try TranscriptionAPI.prepare(
-            route: .gemini(model: "gemini-3.5-flash-lite", key: "g-1"),
+            route: .init(provider: .gemini, model: "gemini-3.5-flash-lite", key: "g-1"),
             audio: audio, language: "zh", languageInstruction: instruction)
         XCTAssertEqual(prepared.url.absoluteString,
                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
@@ -200,12 +200,12 @@ final class TranscriptionAPITests: XCTestCase {
     func testEmptyAndOversizedAudioRejectedBeforeSending() {
         let empty = RecordedAudio(data: Data(), durationMs: 0)
         XCTAssertThrowsError(try TranscriptionAPI.prepare(
-            route: .groq(model: "whisper-large-v3", key: "k"), audio: empty, language: nil)) {
+            route: .init(provider: .groq, model: "whisper-large-v3", key: "k"), audio: empty, language: nil)) {
             XCTAssertEqual($0 as? TranscriptionAPI.Failure, .noAudio)
         }
         let huge = RecordedAudio(data: Data(count: TranscriptionAPI.maxAudioBytes + 1), durationMs: 0)
         XCTAssertThrowsError(try TranscriptionAPI.prepare(
-            route: .groq(model: "whisper-large-v3", key: "k"), audio: huge, language: nil)) {
+            route: .init(provider: .groq, model: "whisper-large-v3", key: "k"), audio: huge, language: nil)) {
             XCTAssertEqual($0 as? TranscriptionAPI.Failure, .audioTooLarge)
         }
     }
@@ -214,25 +214,25 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testParseVerboseJSONCarriesLanguage() throws {
         let data = Data(#"{"text":"  你好，世界 ","language":"Chinese","duration":1.2}"#.utf8)
-        let parsed = try TranscriptionAPI.parse(route: .groq(model: "m", key: "k"), data: data)
+        let parsed = try TranscriptionAPI.parse(route: .init(provider: .groq, model: "m", key: "k"), data: data)
         XCTAssertEqual(parsed, .init(text: "你好，世界", language: "Chinese"))
         XCTAssertEqual(TranscriptionLanguage.detected(parsed.language), .zh)
     }
 
     func testParsePlainJSONHasNoLanguage() throws {
         let data = Data(#"{"text":"hello"}"#.utf8)
-        let parsed = try TranscriptionAPI.parse(route: .openai(model: "m", key: "k"), data: data)
+        let parsed = try TranscriptionAPI.parse(route: .init(provider: .openai, model: "m", key: "k"), data: data)
         XCTAssertEqual(parsed, .init(text: "hello", language: nil))
     }
 
     func testParseAcceptsDetectedLanguageKey() throws {
         let data = Data(#"{"text":"こんにちは","detectedLanguage":"ja"}"#.utf8)
-        let route = TranscriptionAPI.Route.groq(model: "m", key: "k")
+        let route = TranscriptionAPI.Route(provider: .groq, model: "m", key: "k")
         XCTAssertEqual(try TranscriptionAPI.parse(route: route, data: data).language, "ja")
     }
 
     func testParseEmptyAndMalformed() {
-        let route = TranscriptionAPI.Route.groq(model: "whisper-large-v3", key: "k")
+        let route = TranscriptionAPI.Route(provider: .groq, model: "whisper-large-v3", key: "k")
         XCTAssertThrowsError(try TranscriptionAPI.parse(route: route, data: Data(#"{"text":"  "}"#.utf8))) {
             XCTAssertEqual($0 as? TranscriptionAPI.Failure, .emptyTranscript("Groq whisper-large-v3"))
         }
@@ -243,10 +243,10 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testParseGemini() throws {
         let data = Data(#"{"candidates":[{"content":{"parts":[{"text":" 你好 "}]}}]}"#.utf8)
-        let parsed = try TranscriptionAPI.parse(route: .gemini(model: "m", key: "k"), data: data)
+        let parsed = try TranscriptionAPI.parse(route: .init(provider: .gemini, model: "m", key: "k"), data: data)
         XCTAssertEqual(parsed, .init(text: "你好", language: nil))
         XCTAssertThrowsError(try TranscriptionAPI.parse(
-            route: .gemini(model: "m", key: "k"),
+            route: .init(provider: .gemini, model: "m", key: "k"),
             data: Data(#"{"candidates":[{"content":{"parts":[{"text":""}]}}]}"#.utf8))) {
             XCTAssertEqual($0 as? TranscriptionAPI.Failure, .emptyTranscript("Gemini m"))
         }
@@ -265,13 +265,13 @@ final class TranscriptionAPITests: XCTestCase {
 
     func testModelFallsBackToDefaultWhenNotWhitelisted() {
         var settings = defaults
-        settings.selectedGroqModel = "whisper-large-v3"
+        settings.setTranscriptionModel("whisper-large-v3", for: .groq)
         XCTAssertEqual(TranscriptionAPI.model(for: .groq, settings: settings), "whisper-large-v3")
-        settings.selectedGroqModel = "made-up"
+        settings.setTranscriptionModel("made-up", for: .groq)
         XCTAssertEqual(TranscriptionAPI.model(for: .groq, settings: settings), "whisper-large-v3-turbo")
-        settings.selectedOpenAiModel = "nope"
+        settings.setTranscriptionModel("nope", for: .openai)
         XCTAssertEqual(TranscriptionAPI.model(for: .openai, settings: settings), "gpt-transcribe")
-        settings.selectedGeminiModel = "nope"
+        settings.setTranscriptionModel("nope", for: .gemini)
         XCTAssertEqual(TranscriptionAPI.model(for: .gemini, settings: settings), "gemini-3.5-flash-lite")
     }
 

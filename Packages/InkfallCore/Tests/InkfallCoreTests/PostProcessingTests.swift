@@ -190,11 +190,13 @@ final class PostProcessingPolicyTests: XCTestCase {
         """
         var s = try JSONDecoder().decode(AppSettings.self, from: Data(old.utf8))
         s.sanitize()
-        XCTAssertEqual(s.selectedOpenAiModel, "gpt-transcribe")
-        XCTAssertEqual(s.selectedGeminiModel, "gemini-3.5-flash-lite")
-        XCTAssertEqual(s.postProcessingPresetModels["light"], .default(for: .light))
-        XCTAssertEqual(s.postProcessingPresetModels["meeting"], .default(for: .meeting))
-        XCTAssertEqual(s.postProcessingPresetModels["meeting"]?.groqModel, "openai/gpt-oss-120b")
+        XCTAssertEqual(s.transcriptionModel(for: .openai), "gpt-transcribe")
+        XCTAssertEqual(s.transcriptionModel(for: .gemini), "gemini-3.5-flash-lite")
+        for provider in CloudProvider.postProcessing {
+            s.postProcessingProvider = provider
+            XCTAssertEqual(s.postProcessingModel(for: .light), ProviderModels.postProcessingDefault(provider, fast: true))
+            XCTAssertEqual(s.postProcessingModel(for: .meeting), ProviderModels.postProcessingDefault(provider, fast: false))
+        }
     }
 
     func testEveryDefaultIsSelectable() {

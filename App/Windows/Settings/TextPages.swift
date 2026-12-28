@@ -63,8 +63,10 @@ struct TranscriptionPage: View {
     private func details(_ p: CloudProvider) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(title: "模型", ruled: false, minHeight: 38) {
-                Picker("模型", selection: modelBinding(p)) {
-                    ForEach(options(p), id: \.self) { Text($0).tag($0) }
+                Picker("模型", selection: Binding(
+                    get: { model.settings.transcriptionModel(for: p) },
+                    set: { model.settings.setTranscriptionModel($0, for: p) })) {
+                    ForEach(ProviderModels.transcription(p), id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().fixedSize()
             }
@@ -79,24 +81,6 @@ struct TranscriptionPage: View {
         case .cohere: return "会去掉「嗯」和重复的词。免费 key 每分钟 20 次、每月 1000 次。"
         case .groq: return "key 以 gsk_ 开头，整段粘进来也行。"
         case .openai, .gemini: return nil
-        }
-    }
-
-    private func options(_ p: CloudProvider) -> [String] {
-        switch p {
-        case .openai: return ProviderModels.openAITranscription
-        case .groq: return ProviderModels.groqTranscription
-        case .gemini: return ProviderModels.geminiTranscription
-        case .cohere: return ProviderModels.cohereTranscription
-        }
-    }
-
-    private func modelBinding(_ p: CloudProvider) -> Binding<String> {
-        switch p {
-        case .openai: return model.binding(\.selectedOpenAiModel)
-        case .groq: return model.binding(\.selectedGroqModel)
-        case .gemini: return model.binding(\.selectedGeminiModel)
-        case .cohere: return model.binding(\.selectedCohereModel)
         }
     }
 
@@ -245,18 +229,19 @@ struct ProcessingPage: View {
         "gemini-3.5-flash-lite": "快", "gemini-helium": "更强",
     ]
 
-    /// 整理跟着转写用同一家；本机和 Cohere 只会转写，才要另选。
+    /// 整理跟着转写用同一家；只会转写的（本机、Cohere）才要另选。
     private var provider: some View {
-        let mode = model.settings.transcriptionMode
+        let speech = model.settings.transcriptionMode.cloudProviderForSelfTest
+        let follows = speech.map(CloudProvider.postProcessing.contains) ?? false
         let current = model.settings.postProcessingProvider
         let preset = model.settings.postProcessingPreset
         let missing = model.keys.isMissing(current)
-        let why = mode == .local ? "本机只做转写，所以这里另选一家。整理时文字会发给它。"
-            : mode == .cohere ? "Cohere 只做转写，所以这里另选一家。" : "和转写用同一家。"
+        let why = follows ? "和转写用同一家。"
+            : speech.map { "\($0.label) 只做转写，所以这里另选一家。" } ?? "本机只做转写，所以这里另选一家。整理时文字会发给它。"
         return VStack(spacing: 0) {
             SettingRow(title: "用谁来整理", note: missing ? "\(current.label) 还没有 key，先用基础整理。" : why,
                        noteColor: missing ? Ink.warn : Ink.text2) {
-                if mode == .local || mode == .cohere {
+                if !follows {
                     Picker("用谁来整理", selection: model.binding(\.postProcessingProvider)) {
                         ForEach(CloudProvider.postProcessing, id: \.self) { Text($0.label).tag($0) }
                     }

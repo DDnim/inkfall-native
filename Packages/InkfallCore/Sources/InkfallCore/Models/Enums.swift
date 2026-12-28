@@ -238,19 +238,24 @@ public enum LocalModels {
 
 /// 能选的云端型号。2026-12-28 对过各家的型号页和停用页。
 ///
-/// - 每张表的**第一个是默认**。存着的型号不在表里（下架了、写错了）就换成默认，
+/// - 每张表的**第一个是默认**。没选过的人用它；存着的型号不在表里（下架了、写错了）也换成它，
 ///   所以从表里删掉一个型号就等于把选了它的人迁走，不用另写迁移。
 /// - 只收正式版：预览版说停就停（gemini-3.1-flash-lite-preview 就是这么没的）。
 /// - 加新型号前先看 `TextGenerationAPI.reasoningEffort`：思考要能关掉或压低，不然一句话要等很久。
 public enum ProviderModels {
-    /// gpt-4o-(mini-)transcribe 和 whisper-1 在 2027-02-26 停用，接替的只有这一个。
-    public static let openAITranscription = ["gpt-transcribe"]
-    public static let groqTranscription = ["whisper-large-v3-turbo", "whisper-large-v3"]
-    /// 第二个是只做转写的专用型号，请求体不一样（见 `TranscriptionAPI.geminiDedicatedBody`）。
-    public static let geminiTranscription = ["gemini-3.5-flash-lite", geminiDedicatedTranscription]
+    /// 转写能选的型号。
+    public static func transcription(_ provider: CloudProvider) -> [String] {
+        switch provider {
+        // gpt-4o-(mini-)transcribe 和 whisper-1 在 2027-02-26 停用，接替的只有这一个。
+        case .openai: return ["gpt-transcribe"]
+        case .groq: return ["whisper-large-v3-turbo", "whisper-large-v3"]
+        // 第二个是只做转写的专用型号，请求体不一样（见 `TranscriptionAPI.geminiDedicatedBody`）。
+        case .gemini: return ["gemini-3.5-flash-lite", geminiDedicatedTranscription]
+        // 只列 2.0 这一代：更早的型号不认 `language=auto` 和 `transcript_mode`。
+        case .cohere: return ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
+        }
+    }
     public static let geminiDedicatedTranscription = "gemini-transcribe-1"
-    /// 只列 2.0 这一代：更早的型号不认 `language=auto` 和 `transcript_mode`。
-    public static let cohereTranscription = ["cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"]
 
     /// 加工能选的型号，从快到强。
     public static func postProcessing(_ provider: CloudProvider) -> [String] {
@@ -274,9 +279,4 @@ public enum ProviderModels {
         let models = postProcessing(provider)
         return (fast ? models.first : models.dropFirst().first) ?? ""
     }
-}
-
-extension [String] {
-    /// 在表里就原样留着，不在就换成表里的第一个。
-    func orDefault(_ model: String) -> String { contains(model) ? model : self[0] }
 }

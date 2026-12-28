@@ -40,56 +40,26 @@ public enum TranscriptionAPI {
 
     // MARK: - 路线
 
-    public enum Route: Sendable, Equatable {
-        case openai(model: String, key: String)
-        case groq(model: String, key: String)
-        case gemini(model: String, key: String)
-        case cohere(model: String, key: String)
+    public struct Route: Sendable, Equatable {
+        public var provider: CloudProvider
+        public var model: String
+        public var key: String
+
+        public init(provider: CloudProvider, model: String, key: String) {
+            self.provider = provider
+            self.model = model
+            self.key = key
+        }
 
         /// 界面与日志里的名字。
-        public var label: String {
-            switch self {
-            case .openai: return "OpenAI"
-            case .groq: return "Groq"
-            case .gemini: return "Gemini"
-            case .cohere: return "Cohere"
-            }
-        }
-
-        public var model: String {
-            switch self {
-            case .openai(let model, _), .groq(let model, _), .gemini(let model, _), .cohere(let model, _): return model
-            }
-        }
-
+        public var label: String { provider.label }
         /// 错误提示里用的名字：`Groq whisper-large-v3-turbo`。
         public var errorLabel: String { "\(label) \(model)" }
-
-        /// 这条路对应的客户端供应商（错误分类与提示用）。
-        public var provider: CloudProvider {
-            switch self {
-            case .openai: return .openai
-            case .groq: return .groq
-            case .gemini: return .gemini
-            case .cohere: return .cohere
-            }
-        }
     }
 
-    /// 模型白名单：设置里的值不在表里就回默认（与 Tauri 版一致）。
+    /// 这个模式会用哪个型号；存着的不在表里就用默认。
     public static func model(for mode: TranscriptionMode, settings: AppSettings) -> String {
-        switch mode {
-        case .openai:
-            return ProviderModels.openAITranscription.orDefault(settings.selectedOpenAiModel)
-        case .groq:
-            return ProviderModels.groqTranscription.orDefault(settings.selectedGroqModel)
-        case .gemini:
-            return ProviderModels.geminiTranscription.orDefault(settings.selectedGeminiModel)
-        case .cohere:
-            return ProviderModels.cohereTranscription.orDefault(settings.selectedCohereModel)
-        case .local:
-            return settings.selectedLocalModelId
-        }
+        mode.cloudProviderForSelfTest.map(settings.transcriptionModel) ?? settings.selectedLocalModelId
     }
 
     /// `verbose_json` 才带 `language` 字段回来（会话语言锁定靠它）。
@@ -131,19 +101,20 @@ public enum TranscriptionAPI {
         guard !audio.data.isEmpty else { throw Failure.noAudio }
         guard audio.data.count <= maxAudioBytes else { throw Failure.audioTooLarge }
 
-        switch route {
-        case .openai(let model, let key):
+        let (model, key) = (route.model, route.key)
+        switch route.provider {
+        case .openai:
             return multipart(url: openAIEndpoint, auth: ["Authorization": "Bearer \(key)"],
                              model: model, provider: .openai, audio: audio, language: language,
                              vocabulary: vocabulary, boundary: boundary)
-        case .groq(let model, let key):
+        case .groq:
             return multipart(url: groqEndpoint, auth: ["Authorization": "Bearer \(key)"],
                              model: model, provider: .groq, audio: audio, language: language,
                              vocabulary: vocabulary, boundary: boundary)
-        case .cohere(let model, let key):
+        case .cohere:
             guard audio.data.count <= cohereMaxAudioBytes else { throw Failure.audioTooLarge }
             return cohereForm(model: model, key: key, audio: audio, language: language, boundary: boundary)
-        case .gemini(let model, let key):
+        case .gemini:
             guard let url = TextGenerationAPI.endpoint(provider: .gemini, model: model),
                   let body = model == ProviderModels.geminiDedicatedTranscription
                       ? geminiDedicatedBody(audio: audio, language: language)
@@ -273,7 +244,7 @@ public enum TranscriptionAPI {
     }
 
     public static func parse(route: Route, data: Data) throws -> Parsed {
-        switch route {
+        switch route.provider {
         case .openai, .groq, .cohere:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = object["text"] as? String else {
