@@ -193,6 +193,26 @@ extension View {
     }
 }
 
+/// 选界面语言的菜单，设置窗和引导共用。每种语言用它自己的名字写，看不懂现在的界面也选得到。
+struct LanguageMenu<Content: View>: View {
+    @Binding var selection: AppLanguage
+    @ViewBuilder let label: Content
+
+    var body: some View {
+        Menu {
+            Picker(L("界面语言"), selection: $selection) {
+                Text(L("跟随系统")).tag(AppLanguage.system)
+                Text(verbatim: UILanguage.zh.name).tag(AppLanguage.zh)
+                Text(verbatim: UILanguage.en.name).tag(AppLanguage.en)
+                Text(verbatim: UILanguage.ja.name).tag(AppLanguage.ja)
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: { label }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .accessibilityLabel(L("界面语言"))
+    }
+}
+
 /// 一把 API key：存好了就只说存好了，没有就给输入框。
 ///
 /// 设置页会被截图、会被投屏，所以 key 的哪一段都不显示。

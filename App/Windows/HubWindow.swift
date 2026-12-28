@@ -205,15 +205,7 @@ private struct SettingsSidebar: View {
     private var language: some View {
         let setting = model.settings.appLanguage
         let value = setting == .system ? L("跟随系统") : model.store.uiLanguage.name
-        return Menu {
-            Picker(L("界面语言"), selection: model.binding(\.appLanguage)) {
-                Text(L("跟随系统")).tag(AppLanguage.system)
-                Text(verbatim: UILanguage.zh.name).tag(AppLanguage.zh)
-                Text(verbatim: UILanguage.en.name).tag(AppLanguage.en)
-                Text(verbatim: UILanguage.ja.name).tag(AppLanguage.ja)
-            }
-            .pickerStyle(.inline).labelsHidden()
-        } label: {
+        return LanguageMenu(selection: model.binding(\.appLanguage)) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "globe").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text2)
                     .frame(width: 16, height: 18)
@@ -227,8 +219,7 @@ private struct SettingsSidebar: View {
             .frame(height: 52, alignment: .top)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityLabel(L("界面语言")).accessibilityValue(value)
+        .accessibilityValue(value)
     }
 
     private func row(_ step: SettingsStep) -> some View {

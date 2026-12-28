@@ -119,13 +119,25 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// 还没有 settings.json 时的设置：说的语言跟着系统，系统语言不在三种里就自动检测。
     public static func firstRun(preferredLanguages: [String]) -> AppSettings {
         var settings = AppSettings()
-        let first = TranscriptionLanguage.detected(preferredLanguages.first)
-        if let first, [.zh, .en, .ja].contains(first) {
-            settings.fixedTranscriptionLanguage = first
-        } else if !preferredLanguages.isEmpty {
-            settings.transcriptionLanguageMode = .auto
-        }
+        settings.speak(preferredLanguages.first)
         return settings
+    }
+
+    /// 引导里选界面语言。第一次用的人选了哪种，多半也说哪种；老用户重看引导时只换界面。
+    public mutating func chooseLanguageInOnboarding(_ language: AppLanguage, preferredLanguages: [String]) {
+        appLanguage = language
+        guard !hasCompletedOnboarding else { return }
+        speak(language == .system ? preferredLanguages.first : language.rawValue)
+    }
+
+    private mutating func speak(_ tag: String?) {
+        guard let tag else { return }
+        if let language = TranscriptionLanguage.detected(tag), [.zh, .en, .ja].contains(language) {
+            transcriptionLanguageMode = .fixed
+            fixedTranscriptionLanguage = language
+        } else {
+            transcriptionLanguageMode = .auto
+        }
     }
 
     // MARK: - 容错解码

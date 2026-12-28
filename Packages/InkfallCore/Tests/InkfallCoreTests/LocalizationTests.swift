@@ -30,6 +30,22 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(first(), AppSettings())
     }
 
+    func testChoosingInOnboardingAlsoSetsTheSpokenLanguage() {
+        var new = AppSettings.firstRun(preferredLanguages: ["fr-FR"])
+        new.chooseLanguageInOnboarding(.ja, preferredLanguages: ["fr-FR"])
+        XCTAssertEqual(new.appLanguage, .ja)
+        XCTAssertEqual(new.transcriptionLanguageMode, .fixed)
+        XCTAssertEqual(new.fixedTranscriptionLanguage, .ja)
+        new.chooseLanguageInOnboarding(.system, preferredLanguages: ["fr-FR"])
+        XCTAssertEqual(new.transcriptionLanguageMode, .auto, "选回跟随系统，说的语言也回去")
+
+        var old = AppSettings()
+        old.hasCompletedOnboarding = true
+        old.chooseLanguageInOnboarding(.en, preferredLanguages: ["zh-Hans"])
+        XCTAssertEqual(old.appLanguage, .en)
+        XCTAssertEqual(old.fixedTranscriptionLanguage, .zh, "老用户说的语言不动")
+    }
+
     // MARK: - 取文字
 
     func testFillsPlaceholders() {
