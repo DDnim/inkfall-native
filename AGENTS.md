@@ -80,6 +80,9 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 - OpenRouter 的词表按上游分：grok、scribe 收 `keyterms[]`，qwen 收 `prompt`，送错了不是被忽略就是 400。直连 xAI 是 `keyterm`，没有 s 也没有方括号；直连 ElevenLabs 是 `keyterms`，没有方括号，另收费。
 - 降级：只有网络 / 5xx 才回落本地模型，而且要求选中的本地模型**已下载**；
   鉴权 / 配额 / 没配 key 都要浮出来（本地模型在的话先顶上并提醒）。
+- **录音超过 25 MB**（48 kHz 单声道约 4 分 20 秒）：`CloudTranscriber.run` 先降到 16 kHz（这样约 13 分钟以内仍是一次请求），
+  还超就由 `LongAudio` 在停顿处切段，依次发、把文字接起来。没超过的仍是一次请求，字节不变。
+  断线或 5xx 时那一段重发一次；还不行就整段录音照降级规则走，不会只落下一半文字。
 - 验证用 `--cloud-transcribe-test <wav> [--mode …]`，不需要麦克风。
 
 ## 自动粘贴

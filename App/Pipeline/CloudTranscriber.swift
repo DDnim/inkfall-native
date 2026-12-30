@@ -18,6 +18,8 @@ enum CloudTranscriber {
     struct Failure: Error, Sendable {
         var kind: CloudFailureKind
         var message: String
+        /// 请求成功了，只是没有文字。长录音里可能有一段本来就没人说话。
+        var isEmpty = false
     }
 
     private static let session: URLSession = {
@@ -29,7 +31,52 @@ enum CloudTranscriber {
         return URLSession(configuration: configuration)
     }()
 
+    /// 转写一段录音。超过单次上传上限的先降到 16 kHz，再切段依次发、把文字接起来。
     static func run(route: TranscriptionAPI.Route,
+                    audio: RecordedAudio,
+                    language: String?,
+                    vocabulary: [String],
+                    languageInstruction: String) async -> Result<Success, Failure> {
+        func send(_ audio: RecordedAudio) async -> Result<Success, Failure> {
+            await self.send(route: route, audio: audio, language: language, vocabulary: vocabulary,
+                            languageInstruction: languageInstruction)
+        }
+        guard LongAudio.needsSplitting(audio) else { return await send(audio) }
+
+        let started = CFAbsoluteTimeGetCurrent()
+        let pieces = LongAudio.pieces(SpeechDownsampler.convert(audio) ?? audio)
+        Log.write("long-audio: \(audio.data.count) 字节 / \(audio.durationMs) ms，分 \(pieces.count) 段 "
+                  + pieces.map { "\($0.durationMs)ms" }.joined(separator: " "))
+
+        var texts: [String] = []
+        var detected: String?
+        for piece in pieces {
+            // 没人说话的一段不发：Whisper 会对着静音编出字来。
+            guard RecordingSubmissionPolicy.default.verdict(for: piece) != .silent else { continue }
+            var outcome = await send(piece)
+            // 段数多了，碰上一次断线的机会也多；重发一次，免得整段录音白说。
+            if case .failure(let failure) = outcome, failure.kind.isFallbackEligible {
+                Log.write("long-audio: \(failure.message)，重发这一段")
+                outcome = await send(piece)
+            }
+            switch outcome {
+            case .success(let success):
+                detected = detected ?? success.language
+                if !HallucinationFilter.isHallucination(success.text) { texts.append(success.text) }
+            case .failure(let failure):
+                guard failure.isEmpty else { return .failure(failure) }
+            }
+        }
+        guard !texts.isEmpty else {
+            let empty = TranscriptionAPI.Failure.emptyTranscript(route.errorLabel)
+            return .failure(.init(kind: .other, message: short(empty), isEmpty: true))
+        }
+        return .success(.init(text: LongAudio.join(texts), language: detected,
+                              elapsed: CFAbsoluteTimeGetCurrent() - started))
+    }
+
+    /// 发一次请求。
+    private static func send(route: TranscriptionAPI.Route,
                     audio: RecordedAudio,
                     language: String?,
                     vocabulary: [String],
@@ -77,6 +124,10 @@ enum CloudTranscriber {
         do {
             let parsed = try TranscriptionAPI.parse(route: route, data: data)
             return .success(.init(text: parsed.text, language: parsed.language, elapsed: elapsed))
+        } catch let error as TranscriptionAPI.Failure {
+            var failure = Failure(kind: .other, message: short(error))
+            if case .emptyTranscript = error { failure.isEmpty = true }
+            return .failure(failure)
         } catch {
             return .failure(.init(kind: .other, message: short(error)))
         }

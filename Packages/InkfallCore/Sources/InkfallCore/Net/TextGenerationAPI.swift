@@ -148,7 +148,7 @@ public enum TextGenerationAPI {
     static func messagesBody(model: String, instructions: String, input: String) -> [String: Any] {
         var request: [String: Any] = [
             "model": model,
-            // 必填。思考也算在里面；一段录音最多 25 MB，十几分钟的话用不到这么多。
+            // 必填。思考也算在里面；连说几十分钟才会用到这么多，写不完时回落本地整理。
             "max_tokens": 16_000,
             "system": instructions,
             "messages": [["role": "user", "content": input]],
